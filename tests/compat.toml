@@ -32,6 +32,16 @@ region_code = 4
 pending = "M3: save, reboot, Continue"
 
 [[title]]
+name = "phantasy-star-jp"
+file = "sms/Phantasy Star (JP) (1987) (Role Playing Game) (Sega Master System).sms"
+sha1 = "c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4"
+system = "sms"
+product = 9500
+region_code = 4  # the header says export; the cart is Japanese
+region = "japan"
+pending = "M4: the FM title (YM2413), compared with phantasy-star (PSG) on the same scenes"
+
+[[title]]
 name = "wonder-boy-iii"
 file = "sms/Wonder Boy III - The Dragon's Trap (USA, Europe).sms"
 sha1 = "99e73de2ffe5ea5d40998faec16504c226f4c1ba"

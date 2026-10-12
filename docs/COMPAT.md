@@ -82,6 +82,7 @@ sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes p
 | Alex Kidd in Miracle World (Rev 1) | SMS | 5067 v1, region 4 | attract demo running |
 | Sonic The Hedgehog | SMS | 7076, region 4 | runs |
 | Phantasy Star (Rev A) | SMS | 9500 v3, region 4 | title screen (START / CONTINUE) |
+| Phantasy Star (Japan), the M4 FM title | SMS | 9500 v0, region 4 (says export: run with the region override, Japan) | runs |
 | Wonder Boy III: The Dragon's Trap | SMS | 7026, region 4 | runs |
 | Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5) |
 | Sonic The Hedgehog (Japan, USA) | GG | 2408, region 6 | title screen |

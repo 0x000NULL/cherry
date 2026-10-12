@@ -25,6 +25,10 @@ struct Title {
     #[serde(default)]
     #[allow(dead_code)]
     pending: Option<String>,
+    /// The region override (`"japan"` / `"export"`), as the frontend's setting will give it: a
+    /// header can name the wrong region (Phantasy Star (Japan) says export).
+    #[serde(default)]
+    region: Option<String>,
     /// An input script, relative to tests/inputs.
     #[serde(default)]
     input: Option<String>,
@@ -67,7 +71,13 @@ fn check(roms: &Path, ws: &Path, t: &Title) -> Result<(), String> {
     if sha1 != t.sha1 {
         return Err(format!("sha1 {sha1}, want {}", t.sha1));
     }
-    let cart = cherry_core::cart::Cart::load(&bytes, Some(&ext)).map_err(|e| e.to_string())?;
+    let mut cart = cherry_core::cart::Cart::load(&bytes, Some(&ext)).map_err(|e| e.to_string())?;
+    match t.region.as_deref() {
+        Some("japan") => cart.region = cherry_core::cart::Region::Japan,
+        Some("export") => cart.region = cherry_core::cart::Region::Export,
+        Some(r) => return Err(format!("unknown region {r}")),
+        None => {}
+    }
     let h = cart.header.as_ref().ok_or("no header")?;
     if (h.product, h.region_code) != (t.product, t.region_code) {
         return Err(format!("header product {} region {:X}, want {} {:X}", h.product, h.region_code, t.product, t.region_code));
