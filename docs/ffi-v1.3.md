@@ -1,4 +1,4 @@
-# cherry-ffi: CORE-ABI mapping (approved 2026-10-12; golden pending review)
+# cherry-ffi: CORE-ABI mapping (approved 2026-10-12)
 
 Cherry's C ABI for the Fruit Basket apps, prefix `fb_cherry_`, an rlib like every FFI crate
 (fruit-basket-ios `docs/CORE-ABI.md`). Cherry implements all of v1.0 and v1.1, nothing of v1.2
@@ -98,7 +98,7 @@ marks it dirty** (and not when nothing changed), reset keeps it; NULL safety on 
 crate also checks the struct layouts, the fps fraction, the mask mapping and the state header.
 CI builds `aarch64-apple-ios(-sim)` and checks `aarch64-linux-android`.
 
-**The golden** (for review): Cherry's own `tests/roms/bin/hello.sms` (MIT,
+**The golden** (approved 2026-10-12): Cherry's own `tests/roms/bin/hello.sms` (MIT,
 committed; shipped as the release asset `hello.sms`) through `fb_cherry_create`, then 60
 `fb_cherry_run_frame` calls with no input. The frame is 256 x 224, and the FNV-1a 64 (offset basis
 cbf29ce484222325, prime 100000001b3) of its 256 x 224 x 4 framebuffer bytes is
@@ -111,4 +111,5 @@ border colour (hello's backdrop is the same white as its paper).
 - 2026-10-12: proposed (M6). Approved the same day: the mapping, the extra
   `fb_cherry_create_named`, and the "States and cart RAM" section; instead of the proposed
   256 x 192 base, the 256 x 224 TV picture with border bands was chosen (no ABI
-  change). The golden moved from `52645fb709e0409d` (256 x 192) to `8617a3520516c09d`.
+  change). The golden moved from `52645fb709e0409d` (256 x 192) to `8617a3520516c09d`, approved
+  and pinned in cherry-ffi/tests/abi.rs.

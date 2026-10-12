@@ -62,8 +62,8 @@ fn destroy(c: *mut FbCore) {
 }
 
 /// The ABI golden: hello.sms through fb_cherry_create, 60 frames, no input; FNV-1a 64 of the
-/// 256 x 224 x 4 framebuffer bytes (review pending: docs/ffi-v1.3.md).
-const GOLDEN: u64 = 0;
+/// 256 x 224 x 4 framebuffer bytes (approved 2026-10-12: docs/ffi-v1.3.md).
+const GOLDEN: u64 = 0x8617_a352_0516_c09d;
 
 #[test]
 fn versions() {
@@ -94,9 +94,7 @@ fn the_golden() {
     let b = m.border();
     let border = [(b >> 16) as u8, (b >> 8) as u8, b as u8, 0xFF];
     assert!(pic[..16 * 1024].chunks(4).chain(pic[208 * 1024..].chunks(4)).all(|p| p == border), "the bands");
-    if GOLDEN != 0 {
-        assert_eq!(fnv, GOLDEN);
-    }
+    assert_eq!(fnv, GOLDEN);
     destroy(c);
 }
 
