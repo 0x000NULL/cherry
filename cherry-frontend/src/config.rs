@@ -29,7 +29,7 @@ pub fn frame_period(pal: bool) -> Duration {
     Duration::from_secs_f64(1.0 / fps(pal))
 }
 
-/// The audio rate: 44.1 kHz (silence until M4, the PSG and FM).
+/// The audio rate: 44.1 kHz (the PSG resampled to it by cherry-core).
 pub const AUDIO_RATE: u32 = 44_100;
 
 /// Audio ring buffer capacity (0.25 s); audio-clocked pacing keeps it near 0.05 s.

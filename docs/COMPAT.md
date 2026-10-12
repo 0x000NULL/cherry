@@ -86,6 +86,16 @@ borders).
 |---|---|---|
 | `hello.sms` (app golden) | PASS | reaches MainLoop (0070h) on HALT with one frame interrupt a frame (`own_roms.rs`); Init's byte-at-a-time VRAM clear takes about 11 frames. Golden review at M2 |
 | `vdptest.sms` (VDP) | 7 / 7 | self-checking (`own_roms.rs` reads its results at C100h): V counter steps over a frame (+1, DAh to D5h, 262 steps), the frame IRQ at V count C1h, the line IRQ (register 10 = 31) at 1Fh 3Fh 5Fh 7Fh 9Fh BFh and no more, OVR with 9 sprites on a line and not 8, COL with overlapping sprites and not side by side. Its report screen shows the scroll locks (top two rows unshifted, right eight columns unscrolled); golden review at M2 |
+| `psgtest.sms` (PSG) | PASS | tone 0 at 0FEh, full volume (`audio.rs`): 440.4 Hz ±3 at the full-volume level (a quarter of full scale), both sides alike, and exactly the emulated time's worth of 44.1 kHz samples |
+
+## Sound (M4)
+
+The SN76489 runs at the CPU clock / 16, stepped with the bus clock; its output is box-filtered
+to 44.1 kHz and DC-blocked (the chip's output is unipolar). Psg unit tests cover the latch and
+data bytes (a data byte after a volume or noise latch is honoured), tone toggling, tone values 0
+and 1 held high (sample playback relies on it), the white-noise taps, the GG stereo port (06h,
+GG only; the SMS 2 ignores it) and the sample count. Spectrograms of Sonic (SMS and GG) and
+Phantasy Star show clean harmonic notes, rests and the SEGA jingle.
 
 ## Titles
 

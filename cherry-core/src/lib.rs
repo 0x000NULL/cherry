@@ -114,6 +114,17 @@ impl Sms {
         }
     }
 
+    /// The sound made since the last call (stereo, at [`Sms::set_audio_rate`]'s rate, 44.1 kHz
+    /// by default), appended to `out`.
+    pub fn drain_audio(&mut self, out: &mut Vec<[i16; 2]>) {
+        self.bus.psg.drain(out);
+    }
+
+    /// The host's sample rate.
+    pub fn set_audio_rate(&mut self, rate: u32) {
+        self.bus.psg.set_rate(rate);
+    }
+
     /// Battery-backed cart RAM, if the program has used it.
     pub fn save_ram(&self) -> Option<&[u8]> {
         self.bus.cart_ram_used.then_some(&self.bus.cart_ram[..])

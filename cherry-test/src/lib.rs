@@ -90,8 +90,11 @@ pub fn open(path: &Path) -> anyhow::Result<Sms> {
 /// Opens `path` and runs `frames` frames with no input.
 pub fn run(path: &Path, frames: u32) -> anyhow::Result<Sms> {
     let mut sms = open(path)?;
+    let mut sound = Vec::new();
     for _ in 0..frames {
         sms.run_frame();
+        sms.drain_audio(&mut sound);
+        sound.clear();
     }
     Ok(sms)
 }
@@ -236,14 +239,56 @@ pub fn set_buttons(sms: &mut Sms, held: u16) {
 }
 
 /// Runs `frames` frames with an input script, calling `each(frame_number, sms)` after each one
-/// (frame numbers start at 1).
-pub fn run_with_input(sms: &mut Sms, script: &InputScript, frames: u32, mut each: impl FnMut(u32, &mut Sms)) -> anyhow::Result<()> {
+/// (frame numbers start at 1). The sound is dropped (tests/audio.rs checks it).
+pub fn run_with_input(sms: &mut Sms, script: &InputScript, frames: u32, each: impl FnMut(u32, &mut Sms)) -> anyhow::Result<()> {
+    run_with_input_sound(sms, script, frames, None, each)
+}
+
+/// [`run_with_input`], keeping the sound in `sound` when given.
+pub fn run_with_input_sound(
+    sms: &mut Sms,
+    script: &InputScript,
+    frames: u32,
+    mut sound: Option<&mut Vec<[i16; 2]>>,
+    mut each: impl FnMut(u32, &mut Sms),
+) -> anyhow::Result<()> {
+    let mut drop = Vec::new();
     for f in 0..frames {
         set_buttons(sms, script.buttons(f)?);
         sms.run_frame();
+        match sound.as_deref_mut() {
+            Some(s) => sms.drain_audio(s),
+            None => {
+                sms.drain_audio(&mut drop);
+                drop.clear();
+            }
+        }
         each(f + 1, sms);
     }
     Ok(())
+}
+
+/// Writes 16-bit stereo PCM as a WAV file.
+pub fn write_wav(path: &Path, sound: &[[i16; 2]], rate: u32) -> anyhow::Result<()> {
+    let data = (sound.len() * 4) as u32;
+    let mut b = Vec::with_capacity(44 + data as usize);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    b.extend_from_slice(&2u16.to_le_bytes()); // stereo
+    b.extend_from_slice(&rate.to_le_bytes());
+    b.extend_from_slice(&(rate * 4).to_le_bytes());
+    b.extend_from_slice(&4u16.to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data.to_le_bytes());
+    for s in sound {
+        b.extend_from_slice(&s[0].to_le_bytes());
+        b.extend_from_slice(&s[1].to_le_bytes());
+    }
+    std::fs::write(path, b).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))
 }
 
 /// Cherry's own test ROM `name`: tests/roms/bin/<name>.sms, committed (built from

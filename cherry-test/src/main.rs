@@ -39,6 +39,9 @@ struct Args {
     /// a cart in CHERRY_ROMS.
     #[arg(long)]
     save_out: Option<PathBuf>,
+    /// Write the run's sound as a WAV (16-bit stereo, 44.1 kHz).
+    #[arg(long)]
+    wav: Option<PathBuf>,
 }
 
 fn run(args: &Args) -> anyhow::Result<bool> {
@@ -63,7 +66,8 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     };
     let start = std::time::Instant::now();
     let mut shot_err = None;
-    cherry_test::run_with_input(&mut sms, &script, args.frames, |f, s| {
+    let mut sound: Vec<[i16; 2]> = Vec::new();
+    cherry_test::run_with_input_sound(&mut sms, &script, args.frames, args.wav.is_some().then_some(&mut sound), |f, s| {
         if args.shots.contains(&f) {
             if let Some(base) = &args.png {
                 let stem = base.file_stem().unwrap_or_default().to_string_lossy();
@@ -81,6 +85,10 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     let dt = start.elapsed().as_secs_f64();
     if let Some(p) = &args.png {
         cherry_test::write_png(&sms, p)?;
+    }
+    if let Some(p) = &args.wav {
+        cherry_test::write_wav(p, &sound, 44_100)?;
+        println!("wav: {} samples ({:.1} s)", sound.len(), sound.len() as f64 / 44_100.0);
     }
     if let Some(p) = &args.save_out {
         match sms.save_ram() {

@@ -1,6 +1,6 @@
 //! How `cherry_core` plugs into the generic frontend traits: [`Console`] (the machine plus the
-//! host's buttons, the picture and the silence the core makes until M4), the slot and save traits
-//! through [`Machine`], and the library's [`SmsPlatform`].
+//! host's buttons, the picture and the sound), the slot and save traits through [`Machine`], and
+//! the library's [`SmsPlatform`].
 //!
 //! The Master System's frame is 256 wide and 192 (or 224, 240) lines; the Game Gear's is 160 x
 //! 144. The game window shows the frame itself (`screens::game`); everything else (slot pictures,
@@ -27,7 +27,7 @@ pub const PIC_H: usize = 192;
 /// cherry-core's save-state format. `Sms::save_state` is bincode of the machine with no version
 /// field of its own, so the frontend's slot header carries this number: raise it whenever
 /// cherry-core's state layout changes, so older slots are listed as an older version, not loaded.
-pub const STATE_VERSION: u32 = 1;
+pub const STATE_VERSION: u32 = 2;
 
 /// Cherry's slot files: `CHRY`, [`STATE_VERSION`], a 256x192 BGR555 picture.
 pub const SMS_SLOTS: SlotFormat =
@@ -70,8 +70,8 @@ pub fn load_cart(image: &Path, region: Option<Region>) -> Result<Cart> {
 }
 
 /// A game in the frontend: the machine, the cart it plays (kept for a power cycle), the host's
-/// buttons (re-applied after every reset and state load, CORE-ABI's rule (d)), its last picture
-/// and the audio clock.
+/// buttons (re-applied after every reset and state load, CORE-ABI's rule (d)) and its last
+/// picture.
 pub struct Console {
     pub sms: Sms,
     /// The cart image.
@@ -81,26 +81,13 @@ pub struct Console {
     frame: Vec<u32>,
     frame_w: usize,
     frame_h: usize,
-    /// CPU cycles the audio has been made up to.
-    audio_cycles: u64,
-    /// Fractional samples carried between drains.
-    audio_frac: f64,
 }
 
 impl Console {
     pub fn new(cart: Cart, image: &Path) -> Console {
-        let sms = Sms::new(&cart, false);
-        let mut c = Console {
-            sms,
-            image: image.to_path_buf(),
-            cart,
-            buttons: 0,
-            frame: Vec::new(),
-            frame_w: 0,
-            frame_h: 0,
-            audio_cycles: 0,
-            audio_frac: 0.0,
-        };
+        let mut sms = Sms::new(&cart, false);
+        sms.set_audio_rate(crate::config::AUDIO_RATE);
+        let mut c = Console { sms, image: image.to_path_buf(), cart, buttons: 0, frame: Vec::new(), frame_w: 0, frame_h: 0 };
         c.refresh_frame();
         c
     }
@@ -142,16 +129,10 @@ impl Console {
         }
     }
 
-    /// Audio made since the last call at `config::AUDIO_RATE`, appended to `out`: silence of the
-    /// emulated length until M4 (the PSG), so the audio clock paces the frames.
+    /// Audio made since the last call at `config::AUDIO_RATE` (the PSG, stereo on the Game
+    /// Gear), appended to `out`.
     pub fn drain_audio(&mut self, out: &mut Vec<[i16; 2]>) {
-        let now = self.sms.bus.cycles;
-        let hz = if self.sms.bus.vdp.pal { cherry_core::CPU_HZ_PAL } else { cherry_core::CPU_HZ };
-        let want = now.saturating_sub(self.audio_cycles) as f64 * crate::config::AUDIO_RATE as f64 / hz as f64 + self.audio_frac;
-        let n = want.floor();
-        self.audio_frac = want - n;
-        self.audio_cycles = now;
-        out.extend(std::iter::repeat_n([0i16; 2], n as usize));
+        self.sms.drain_audio(out);
     }
 
     /// The buttons held (pad 1, `input::SMS_BUTTONS` order).
@@ -166,10 +147,10 @@ impl Console {
         let old = &self.sms.bus;
         let (ram, used, dirty) = (old.cart_ram.clone(), old.cart_ram_used, old.cart_ram_dirty);
         self.sms = Sms::new(&self.cart, false);
+        self.sms.set_audio_rate(crate::config::AUDIO_RATE);
         self.sms.bus.cart_ram = ram;
         self.sms.bus.cart_ram_used = used;
         self.sms.bus.cart_ram_dirty = dirty;
-        self.audio_cycles = 0;
         self.apply_pad();
         self.refresh_frame();
         Ok(())
@@ -194,7 +175,7 @@ impl Console {
     /// [`Console::load_state`] without taking the state's picture (run-ahead shows the later one).
     pub fn load_state_keep_picture(&mut self, data: &[u8]) -> Result<(), String> {
         self.sms.load_state(data)?;
-        self.audio_cycles = self.sms.bus.cycles;
+        self.sms.set_audio_rate(crate::config::AUDIO_RATE);
         self.apply_pad();
         Ok(())
     }

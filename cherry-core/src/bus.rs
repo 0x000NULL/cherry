@@ -74,7 +74,7 @@ impl Bus {
             map: [0, 0, 1, 2],
             bank_off: [0; 3],
             vdp: Vdp::new(chip, pal),
-            psg: Psg::new(),
+            psg: Psg::new(if pal { crate::CPU_HZ_PAL } else { crate::CPU_HZ }, 44_100),
             system: cart.system,
             region: cart.region,
             mem_ctrl: 0xAB,
@@ -248,6 +248,7 @@ impl Z80Bus for Bus {
     #[inline(always)]
     fn tick(&mut self, t: u32) {
         self.cycles += t as u64;
+        self.psg.run(t);
         let before = self.line_cycle;
         self.line_cycle += t;
         if before < IRQ_CYCLE && self.line_cycle >= IRQ_CYCLE {
