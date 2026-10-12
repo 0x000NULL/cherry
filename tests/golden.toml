@@ -1,0 +1,3 @@
+# Test-ROM screen goldens: [[golden]] name, rom (tests/roms/<name>/build/<name>.sms or a file under
+# CHERRY_TESTS_DIR), frames, hash (xxh3 of w, h, RGBA; cherry_test::frame_hash). Pinned only after
+# review of a contact sheet of the PNGs. None yet (M2).

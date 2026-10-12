@@ -1,0 +1,100 @@
+//! tests/compat.toml: the exit titles from CHERRY_ROMS (skipped when it is unset; never required).
+//! Each file's sha1 must match, its header must carry the pinned product and region codes, it
+//! must boot as the pinned system, and it must run its frames. Pinned shots (`[[title.shot]]`)
+//! must hash exactly. `CHERRY_COMPAT_ONLY=<name>` narrows the run.
+
+use cherry_core::Sms;
+use cherry_core::cart::System;
+use std::path::Path;
+
+#[derive(serde::Deserialize)]
+struct Compat {
+    title: Vec<Title>,
+}
+
+#[derive(serde::Deserialize)]
+struct Title {
+    name: String,
+    file: String,
+    sha1: String,
+    system: String,
+    product: u32,
+    region_code: u8,
+    #[serde(default)]
+    shot: Vec<Shot>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pending: Option<String>,
+    /// An input script, relative to tests/inputs.
+    #[serde(default)]
+    input: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct Shot {
+    frame: u32,
+    hash: String,
+}
+
+/// Frames to run a title with no pinned shots: ten seconds.
+const SMOKE_FRAMES: u32 = 600;
+
+#[test]
+fn compat_titles() {
+    let Some(roms) = cherry_test::roms_dir() else {
+        eprintln!("skip: CHERRY_ROMS unset");
+        return;
+    };
+    let ws = cherry_test::workspace();
+    let compat: Compat = toml::from_str(&std::fs::read_to_string(ws.join("tests/compat.toml")).unwrap()).unwrap();
+    let only = std::env::var("CHERRY_COMPAT_ONLY").ok();
+    let mut failures = Vec::new();
+    for t in &compat.title {
+        if only.as_deref().is_some_and(|o| o != t.name) {
+            continue;
+        }
+        if let Err(e) = check(&roms, &ws, t) {
+            failures.push(format!("{}: {e}", t.name));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn check(roms: &Path, ws: &Path, t: &Title) -> Result<(), String> {
+    let path = roms.join(&t.file);
+    let (bytes, ext) = cherry_test::read_image(&path).map_err(|e| e.to_string())?;
+    let sha1 = sha1_smol::Sha1::from(&bytes).digest().to_string();
+    if sha1 != t.sha1 {
+        return Err(format!("sha1 {sha1}, want {}", t.sha1));
+    }
+    let cart = cherry_core::cart::Cart::load(&bytes, Some(&ext)).map_err(|e| e.to_string())?;
+    let h = cart.header.as_ref().ok_or("no header")?;
+    if (h.product, h.region_code) != (t.product, t.region_code) {
+        return Err(format!("header product {} region {:X}, want {} {:X}", h.product, h.region_code, t.product, t.region_code));
+    }
+    let want = match t.system.as_str() {
+        "sms" => System::Sms,
+        "gg" => System::Gg,
+        s => return Err(format!("unknown system {s}")),
+    };
+    if cart.system != want {
+        return Err(format!("boots as {:?}, want {want:?}", cart.system));
+    }
+    let script = match &t.input {
+        Some(f) => cherry_test::InputScript::load(&ws.join("tests/inputs").join(f)).map_err(|e| e.to_string())?,
+        None => cherry_test::InputScript::default(),
+    };
+    let frames = t.shot.iter().map(|s| s.frame).max().unwrap_or(SMOKE_FRAMES);
+    let mut sms = Sms::new(&cart, false);
+    let mut bad = Vec::new();
+    cherry_test::run_with_input(&mut sms, &script, frames, |f, s| {
+        for shot in t.shot.iter().filter(|s| s.frame == f) {
+            let got = format!("{:016x}", cherry_test::frame_hash(s));
+            if got != shot.hash {
+                bad.push(format!("frame {f}: {got}, want {}", shot.hash));
+            }
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    if bad.is_empty() { Ok(()) } else { Err(bad.join("; ")) }
+}

@@ -3,6 +3,9 @@
 
 pub mod cpm;
 
+use cherry_core::Sms;
+use cherry_core::cart::{Cart, Region, System};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// `CHERRY_TESTS_REQUIRED=1`: a missing test directory is a failure, not a skip (CI sets it).
@@ -42,4 +45,233 @@ pub fn tests_dir() -> Option<PathBuf> {
 /// files beside the carts.
 pub fn roms_dir() -> Option<PathBuf> {
     env_dir("CHERRY_ROMS", false)
+}
+
+/// The cart extensions Cherry runs.
+pub const EXTENSIONS: [&str; 3] = ["sms", "gg", "sg"];
+
+/// Reads a cart image: the file itself, or the first `.sms`/`.gg`/`.sg` inside a `.zip`. Returns
+/// the bytes and the extension that decides the system.
+pub fn read_image(path: &Path) -> anyhow::Result<(Vec<u8>, String)> {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if ext != "zip" {
+        let bytes = std::fs::read(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        return Ok((bytes, ext));
+    }
+    let f = std::fs::File::open(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    let mut zip = zip::ZipArchive::new(f)?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i)?;
+        let name = entry.name().to_string();
+        let inner = Path::new(&name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if EXTENSIONS.contains(&inner.as_str()) {
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes)?;
+            return Ok((bytes, inner));
+        }
+    }
+    anyhow::bail!("{}: no .sms, .gg or .sg inside", path.display())
+}
+
+/// Loads a cart (see [`read_image`]).
+pub fn load_cart(path: &Path) -> anyhow::Result<Cart> {
+    let (bytes, ext) = read_image(path)?;
+    Cart::load(&bytes, Some(&ext)).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))
+}
+
+/// Powers on a machine with the cart at `path` (NTSC).
+pub fn open(path: &Path) -> anyhow::Result<Sms> {
+    Ok(Sms::new(&load_cart(path)?, false))
+}
+
+/// Opens `path` and runs `frames` frames with no input.
+pub fn run(path: &Path, frames: u32) -> anyhow::Result<Sms> {
+    let mut sms = open(path)?;
+    for _ in 0..frames {
+        sms.run_frame();
+    }
+    Ok(sms)
+}
+
+/// The picture as (width, height, RGBA bytes).
+pub fn picture(sms: &Sms) -> (u32, u32, Vec<u8>) {
+    let (w, h) = sms.frame_size();
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for &p in sms.frame_row(y) {
+            rgba.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, 0xFF]);
+        }
+    }
+    (w as u32, h as u32, rgba)
+}
+
+/// xxh3 of the width, height (u32 LE each) and RGBA bytes: the frame hashes of golden.toml and
+/// compat.toml.
+pub fn frame_hash(sms: &Sms) -> u64 {
+    let (w, h, rgba) = picture(sms);
+    let mut buf = Vec::with_capacity(8 + rgba.len());
+    buf.extend_from_slice(&w.to_le_bytes());
+    buf.extend_from_slice(&h.to_le_bytes());
+    buf.extend_from_slice(&rgba);
+    xxhash_rust::xxh3::xxh3_64(&buf)
+}
+
+/// Writes the picture as a PNG.
+pub fn write_png(sms: &Sms, path: &Path) -> anyhow::Result<()> {
+    let (w, h, rgba) = picture(sms);
+    let f = std::fs::File::create(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(&rgba)?;
+    Ok(())
+}
+
+/// One line saying what was loaded: system, region, size, header.
+pub fn boot_line(path: &Path, cart: &Cart) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let system = match cart.system {
+        System::Sms => "SMS",
+        System::Gg => "GG",
+        System::Sg => "SG-1000",
+    };
+    let region = match cart.region {
+        Region::Japan => "Japan",
+        Region::Export => "export",
+    };
+    let header = match &cart.header {
+        Some(h) => format!(
+            "header at {:04X}h: product {}, version {}, region code {:X}, size code {:X}, checksum {:04X}h",
+            h.offset, h.product, h.version, h.region_code, h.size_code, h.checksum
+        ),
+        None => "no header".to_string(),
+    };
+    format!("{name}: {system} {region}, {} KB, {header}", cart.rom.len() / 1024)
+}
+
+/// Scripted input (TOML): `[[step]]` tables with `at` (frame), `buttons`, `frames` (default 1),
+/// and optionally `every` + `until` to repeat.
+#[derive(serde::Deserialize, Default, Clone)]
+pub struct InputScript {
+    #[serde(default)]
+    pub step: Vec<Step>,
+}
+
+#[derive(serde::Deserialize, Clone)]
+pub struct Step {
+    pub at: u32,
+    #[serde(default)]
+    pub buttons: Vec<String>,
+    #[serde(default = "one")]
+    pub frames: u32,
+    /// Repeat every this many frames ...
+    pub every: Option<u32>,
+    /// ... up to this frame (exclusive; required with `every`).
+    pub until: Option<u32>,
+}
+
+impl Step {
+    /// The step is held during `frame`.
+    pub fn covers(&self, frame: u32) -> bool {
+        match (self.every, self.until) {
+            (Some(n), Some(end)) if n > 0 => frame >= self.at && frame < end && (frame - self.at) % n < self.frames,
+            _ => frame >= self.at && frame < self.at + self.frames,
+        }
+    }
+}
+
+fn one() -> u32 {
+    1
+}
+
+impl InputScript {
+    pub fn load(path: &Path) -> anyhow::Result<InputScript> {
+        let text = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        Ok(toml::from_str(&text)?)
+    }
+
+    /// The buttons held during `frame` (see [`button_bit`]).
+    pub fn buttons(&self, frame: u32) -> anyhow::Result<u16> {
+        let mut held = 0;
+        for s in &self.step {
+            if s.covers(frame) {
+                for b in &s.buttons {
+                    held |= button_bit(b).ok_or_else(|| anyhow::anyhow!("unknown button {b}"))?;
+                }
+            }
+        }
+        Ok(held)
+    }
+}
+
+/// Button names: UP DOWN LEFT RIGHT B1 B2 (also "1", "2") for player 1 in bits 0-5, PAUSE (SMS)
+/// or START (GG) in bit 6, and the same pad names with a `P2_` prefix for player 2 in bits 8-13.
+pub fn button_bit(name: &str) -> Option<u16> {
+    const NAMES: [&str; 6] = ["UP", "DOWN", "LEFT", "RIGHT", "B1", "B2"];
+    let n = name.to_ascii_uppercase();
+    if n == "PAUSE" || n == "START" {
+        return Some(0x40);
+    }
+    let (base, n) = match n.strip_prefix("P2_") {
+        Some(rest) => (8, rest.to_string()),
+        None => (0, n),
+    };
+    let n = match n.as_str() {
+        "1" => "B1",
+        "2" => "B2",
+        s => s,
+    };
+    let i = NAMES.iter().position(|&x| x == n)?;
+    Some(1 << (base + i))
+}
+
+/// Applies a [`button_bit`] mask to the machine.
+pub fn set_buttons(sms: &mut Sms, held: u16) {
+    sms.set_pad(0, held as u8 & 0x3F);
+    sms.set_pad(1, (held >> 8) as u8 & 0x3F);
+    sms.set_pause(held & 0x40 != 0);
+}
+
+/// Runs `frames` frames with an input script, calling `each(frame_number, sms)` after each one
+/// (frame numbers start at 1).
+pub fn run_with_input(sms: &mut Sms, script: &InputScript, frames: u32, mut each: impl FnMut(u32, &mut Sms)) -> anyhow::Result<()> {
+    for f in 0..frames {
+        set_buttons(sms, script.buttons(f)?);
+        sms.run_frame();
+        each(f + 1, sms);
+    }
+    Ok(())
+}
+
+/// Cherry's own test ROM `name`, built by scripts/build-test-roms (tests/roms/<name>/build/).
+/// `None` (skip) when it has not been built, unless CHERRY_TESTS_REQUIRED=1.
+pub fn own_rom(name: &str) -> Option<PathBuf> {
+    let p = workspace().join("tests").join("roms").join(name).join("build").join(format!("{name}.sms"));
+    if p.is_file() {
+        return Some(p);
+    }
+    if tests_required() {
+        panic!("{} is missing (run scripts/build-test-roms.ps1)", p.display());
+    }
+    eprintln!("skip: {} not built", p.display());
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_steps_and_names() {
+        let s: InputScript = toml::from_str(
+            "[[step]]\nat = 10\nbuttons = [\"b1\"]\nframes = 2\nevery = 5\nuntil = 21\n\
+             [[step]]\nat = 3\nbuttons = [\"PAUSE\", \"p2_right\"]\nframes = 2\n",
+        )
+        .unwrap();
+        let held: Vec<u32> = (0..30).filter(|&f| s.buttons(f).unwrap() != 0).collect();
+        assert_eq!(held, vec![3, 4, 10, 11, 15, 16, 20]);
+        assert_eq!(s.buttons(3).unwrap(), 0x40 | 0x800);
+        assert_eq!(button_bit("2"), Some(0x20));
+        assert_eq!(button_bit("SELECT"), None);
+    }
 }

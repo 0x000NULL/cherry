@@ -1,0 +1,372 @@
+//! The VDP: 315-5124 (SMS / Mark III), 315-5246 (SMS 2) and the Game Gear's, in Mode 4.
+//!
+//! Source: Charles MacDonald, *Sega Master System VDP documentation* (2002-11-12): the ports,
+//! the command word, the read buffer, status flags, CRAM (and the GG's 12-bit latch), the mode
+//! table and extended heights, the registers, background scrolling and its locks, sprite parsing,
+//! overflow and collision, the V counter tables and both interrupts.
+//!
+//! Rendering is per scanline, at the end of the line (registers as they stand then). The TMS9918
+//! modes (0-3) show the backdrop until M7.
+
+/// Which VDP.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
+pub enum Chip {
+    /// 315-5124: Mark III and the first SMS. Register 2 bit 0 masks the name table row; only
+    /// the first four sprites of a line zoom horizontally; no extended heights.
+    Sms1,
+    /// 315-5246: SMS 2 (and Cherry's default SMS): 224- and 240-line modes.
+    Sms2,
+    /// The Game Gear's VDP in GG mode: 12-bit CRAM, the 160x144 window.
+    Gg,
+}
+
+pub const WIDTH: usize = 256;
+/// The tallest picture (240-line mode).
+pub const MAX_HEIGHT: usize = 240;
+/// CPU cycles per line: 342 dots at 2/3 of a cycle each.
+pub const CYCLES_PER_LINE: u32 = 228;
+/// The Game Gear's window into the 256x192 picture.
+pub const GG_X: usize = 48;
+pub const GG_Y: usize = 24;
+pub const GG_W: usize = 160;
+pub const GG_H: usize = 144;
+
+#[derive(Clone)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
+pub struct Vdp {
+    pub chip: Chip,
+    pub pal: bool,
+    pub regs: [u8; 16],
+    pub vram: Vec<u8>,
+    /// 32 bytes (SMS) or 64 (GG, little-endian 12-bit words).
+    pub cram: Vec<u8>,
+    addr: u16,
+    code: u8,
+    latch_second: bool,
+    read_buf: u8,
+    gg_cram_latch: u8,
+    /// INT (bit 7), OVR (6), COL (5).
+    status: u8,
+    line_irq: bool,
+    line_counter: u8,
+    /// The line being generated, 0 .. lines per frame.
+    pub line: u16,
+    /// The vertical scroll in effect for this frame.
+    vscroll: u8,
+    /// The H counter latched by TH.
+    pub h_latch: u8,
+    /// The picture: 0x00RRGGBB, `WIDTH` wide, `height()` lines used.
+    #[cfg_attr(feature = "savestate", serde(skip, default = "blank_fb"))]
+    pub fb: Vec<u32>,
+    /// The active height the last finished frame was drawn at.
+    pub frame_height: u16,
+}
+
+#[cfg(feature = "savestate")]
+fn blank_fb() -> Vec<u32> {
+    vec![0; WIDTH * MAX_HEIGHT]
+}
+
+impl Vdp {
+    pub fn new(chip: Chip, pal: bool) -> Self {
+        Vdp {
+            chip,
+            pal,
+            regs: [0; 16],
+            vram: vec![0; 0x4000],
+            cram: vec![0; 64],
+            addr: 0,
+            code: 0,
+            latch_second: false,
+            read_buf: 0,
+            gg_cram_latch: 0,
+            status: 0,
+            line_irq: false,
+            line_counter: 0xFF,
+            line: 0,
+            vscroll: 0,
+            h_latch: 0,
+            fb: vec![0; WIDTH * MAX_HEIGHT],
+            frame_height: 192,
+        }
+    }
+
+    /// Lines per frame: 262 (NTSC) or 313 (PAL).
+    pub fn lines_per_frame(&self) -> u16 {
+        if self.pal { 313 } else { 262 }
+    }
+
+    fn mode4(&self) -> bool {
+        self.regs[0] & 0x04 != 0
+    }
+
+    /// The active height: 192, or 224/240 on the SMS 2 / GG VDP in Mode 4 with M2 set and M1 or
+    /// M3 (not both). The GG in GG mode still runs the taller frame internally.
+    pub fn height(&self) -> u16 {
+        if self.chip == Chip::Sms1 || !self.mode4() || self.regs[0] & 0x02 == 0 {
+            return 192;
+        }
+        match (self.regs[1] & 0x10 != 0, self.regs[1] & 0x08 != 0) {
+            (true, false) => 224,
+            (false, true) => 240,
+            _ => 192,
+        }
+    }
+
+    /// The V counter for the current line (MacDonald's tables).
+    pub fn v_counter(&self) -> u8 {
+        let l = self.line;
+        let h = self.height();
+        let v = match (self.pal, h) {
+            (false, 192) if l > 0xDA => l - 6,
+            (false, 224) if l > 0xEA => l - 6,
+            (false, _) => l,
+            (true, 192) if l > 0xF2 => l - 57,
+            (true, 224) if l > 0x102 => l - 57,
+            (true, 240) if l > 0x10A => l - 57,
+            (true, _) => l,
+        };
+        v as u8
+    }
+
+    /// The H counter's upper eight bits at CPU cycle `c` of the line (dots at 3/2 per cycle;
+    /// 00-93h, then E9h-FFh).
+    pub fn h_counter_at(c: u32) -> u8 {
+        let h = (c * 3 / 2 / 2) as u8;
+        if h > 0x93 { h.wrapping_add(0xE9 - 0x94) } else { h }
+    }
+
+    /// The VDP's IRQ output.
+    pub fn irq(&self) -> bool {
+        (self.status & 0x80 != 0 && self.regs[1] & 0x20 != 0) || (self.line_irq && self.regs[0] & 0x10 != 0)
+    }
+
+    // --- ports ----------------------------------------------------------------------------------
+
+    pub fn write_control(&mut self, v: u8) {
+        if !self.latch_second {
+            self.addr = (self.addr & 0x3F00) | v as u16;
+            self.latch_second = true;
+            return;
+        }
+        self.latch_second = false;
+        self.addr = (self.addr & 0x00FF) | ((v as u16 & 0x3F) << 8);
+        self.code = v >> 6;
+        match self.code {
+            0 => {
+                self.read_buf = self.vram[self.addr as usize];
+                self.addr = (self.addr + 1) & 0x3FFF;
+            }
+            2 => {
+                let r = (v & 0x0F) as usize;
+                if r < 11 {
+                    self.regs[r] = self.addr as u8;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn read_status(&mut self) -> u8 {
+        let s = self.status | 0x1F;
+        self.status = 0;
+        self.line_irq = false;
+        self.latch_second = false;
+        s
+    }
+
+    pub fn write_data(&mut self, v: u8) {
+        self.latch_second = false;
+        if self.code == 3 {
+            if self.chip == Chip::Gg {
+                let a = (self.addr & 0x3F) as usize;
+                if a & 1 == 0 {
+                    self.gg_cram_latch = v;
+                } else {
+                    self.cram[a - 1] = self.gg_cram_latch;
+                    self.cram[a] = v & 0x0F;
+                }
+            } else {
+                self.cram[(self.addr & 0x1F) as usize] = v & 0x3F;
+            }
+        } else {
+            self.vram[self.addr as usize] = v;
+        }
+        self.read_buf = v;
+        self.addr = (self.addr + 1) & 0x3FFF;
+    }
+
+    pub fn read_data(&mut self) -> u8 {
+        self.latch_second = false;
+        let v = self.read_buf;
+        self.read_buf = self.vram[self.addr as usize];
+        self.addr = (self.addr + 1) & 0x3FFF;
+        v
+    }
+
+    // --- timing ---------------------------------------------------------------------------------
+
+    /// The end of the current line: draw it if active, run the line counter, raise the frame
+    /// interrupt, and step to the next line. Returns true when that ends the frame.
+    pub fn end_line(&mut self) -> bool {
+        let h = self.height();
+        let l = self.line;
+        if l == 0 {
+            self.vscroll = self.regs[9];
+        }
+        if l < h {
+            self.render_line(l as usize);
+        }
+        // The counter is decremented on lines 0..=height and reloaded on the others.
+        if l <= h {
+            let (c, under) = self.line_counter.overflowing_sub(1);
+            self.line_counter = c;
+            if under {
+                self.line_counter = self.regs[10];
+                self.line_irq = true;
+            }
+        } else {
+            self.line_counter = self.regs[10];
+        }
+        // The frame interrupt comes at the start of line height + 1 (C1h for 192 lines).
+        if l == h {
+            self.status |= 0x80;
+            self.frame_height = h;
+        }
+        self.line += 1;
+        if self.line >= self.lines_per_frame() {
+            self.line = 0;
+            return true;
+        }
+        false
+    }
+
+    // --- rendering ------------------------------------------------------------------------------
+
+    /// CRAM entry `i` (0-31) as 0x00RRGGBB.
+    pub fn color(&self, i: usize) -> u32 {
+        if self.chip == Chip::Gg {
+            let lo = self.cram[i * 2];
+            let hi = self.cram[i * 2 + 1];
+            let r = (lo & 0x0F) as u32 * 17;
+            let g = (lo >> 4) as u32 * 17;
+            let b = (hi & 0x0F) as u32 * 17;
+            (r << 16) | (g << 8) | b
+        } else {
+            let c = self.cram[i];
+            let r = (c & 3) as u32 * 85;
+            let g = ((c >> 2) & 3) as u32 * 85;
+            let b = ((c >> 4) & 3) as u32 * 85;
+            (r << 16) | (g << 8) | b
+        }
+    }
+
+    fn render_line(&mut self, y: usize) {
+        let backdrop = self.color(16 + (self.regs[7] & 0x0F) as usize);
+        let row = &mut [0u32; WIDTH];
+        if self.regs[1] & 0x40 == 0 || !self.mode4() {
+            row.fill(backdrop);
+            self.fb[y * WIDTH..(y + 1) * WIDTH].copy_from_slice(row);
+            return;
+        }
+        // Background: colour index (0-31) and priority per pixel.
+        let mut bg = [0u8; WIDTH];
+        let mut prio = [false; WIDTH];
+        let h = self.height();
+        let hscroll = if self.regs[0] & 0x40 != 0 && y < 16 { 0 } else { self.regs[8] };
+        let fine = (hscroll & 7) as usize;
+        let nt = if h == 192 { ((self.regs[2] as usize) & 0x0E) << 10 } else { (((self.regs[2] as usize) & 0x0C) << 10) | 0x0700 };
+        let wrap = if h == 192 { 224 } else { 256 };
+        for x in 0..WIDTH {
+            let lock_v = self.regs[0] & 0x80 != 0 && x >= 24 * 8 + fine;
+            let vs = if lock_v { 0 } else { self.vscroll as usize };
+            let ry = (y + vs) % wrap;
+            let mut trow = ry >> 3;
+            // The 315-5124 ANDs register 2's bit 0 into the row's bit 4 (MacDonald, register 2).
+            if self.chip == Chip::Sms1 && h == 192 && self.regs[2] & 1 == 0 {
+                trow &= !0x10;
+            }
+            let bx = (x as u8).wrapping_sub(hscroll) as usize;
+            let col = bx >> 3;
+            let e = nt + (trow * 32 + col) * 2;
+            let entry = u16::from_le_bytes([self.vram[e & 0x3FFF], self.vram[(e + 1) & 0x3FFF]]);
+            let pat = (entry & 0x1FF) as usize;
+            let py = if entry & 0x400 != 0 { 7 - (ry & 7) } else { ry & 7 };
+            let bit = if entry & 0x200 != 0 { bx & 7 } else { 7 - (bx & 7) };
+            let a = pat * 32 + py * 4;
+            let c = ((self.vram[a] >> bit) & 1)
+                | ((self.vram[a + 1] >> bit) & 1) << 1
+                | ((self.vram[a + 2] >> bit) & 1) << 2
+                | ((self.vram[a + 3] >> bit) & 1) << 3;
+            bg[x] = c | if entry & 0x800 != 0 { 16 } else { 0 };
+            prio[x] = entry & 0x1000 != 0 && c != 0;
+        }
+        // Sprites on this line: the first eight in the table, first-listed on top.
+        let mut spr = [0u8; WIDTH];
+        let tall = self.regs[1] & 0x02 != 0;
+        let zoom = self.regs[1] & 0x01 != 0;
+        let sh = if tall { 16 } else { 8 } * if zoom { 2 } else { 1 };
+        let sat = ((self.regs[5] as usize) & 0x7E) << 7;
+        let mut shown = 0;
+        for i in 0..64 {
+            let sy = self.vram[sat + i];
+            if h == 192 && sy == 0xD0 {
+                break;
+            }
+            let dy = (y as u8).wrapping_sub(sy.wrapping_add(1)) as usize;
+            if dy >= sh {
+                continue;
+            }
+            if shown == 8 {
+                self.status |= 0x40;
+                break;
+            }
+            let hzoom = zoom && (self.chip != Chip::Sms1 || shown < 4);
+            shown += 1;
+            let mut sx = self.vram[sat + 0x80 + i * 2] as i32;
+            if self.regs[0] & 0x08 != 0 {
+                sx -= 8;
+            }
+            let mut n = self.vram[sat + 0x81 + i * 2] as usize;
+            if self.regs[6] & 0x04 != 0 {
+                n |= 0x100;
+            }
+            let line = if zoom { dy / 2 } else { dy };
+            if tall {
+                n &= !1;
+            }
+            let a = (n * 32 + line * 4) & 0x3FFF;
+            let planes = [self.vram[a], self.vram[(a + 1) & 0x3FFF], self.vram[(a + 2) & 0x3FFF], self.vram[(a + 3) & 0x3FFF]];
+            let w = if hzoom { 16 } else { 8 };
+            for px in 0..w {
+                let x = sx + px;
+                if !(0..WIDTH as i32).contains(&x) {
+                    continue;
+                }
+                let bit = 7 - if hzoom { px / 2 } else { px } as u32;
+                let c = ((planes[0] >> bit) & 1)
+                    | ((planes[1] >> bit) & 1) << 1
+                    | ((planes[2] >> bit) & 1) << 2
+                    | ((planes[3] >> bit) & 1) << 3;
+                if c == 0 {
+                    continue;
+                }
+                let x = x as usize;
+                if spr[x] != 0 {
+                    self.status |= 0x20;
+                } else {
+                    spr[x] = 16 + c;
+                }
+            }
+        }
+        for x in 0..WIDTH {
+            let i = if spr[x] != 0 && !prio[x] { spr[x] } else { bg[x] };
+            row[x] = self.color(i as usize);
+        }
+        if self.regs[0] & 0x20 != 0 {
+            row[..8].fill(backdrop);
+        }
+        self.fb[y * WIDTH..(y + 1) * WIDTH].copy_from_slice(row);
+    }
+}

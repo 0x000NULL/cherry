@@ -1,1 +1,99 @@
-fn main() {}
+//! `cherry-test`: load a cart headless, print what loaded, run it, hash or dump the picture; or run
+//! a CP/M program (`--cpm`, for zexdoc/zexall).
+//! Exit status: 0 pass, 1 a check failed (`--expect`), 2 error (bad image, I/O).
+
+use clap::Parser;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Parser)]
+#[command(about = "Cherry's headless test harness")]
+struct Args {
+    /// A cart image (.sms, .gg, .sg, or a .zip holding one), or with --cpm a CP/M .COM.
+    image: PathBuf,
+    /// Print the boot line and exit.
+    #[arg(long)]
+    boot: bool,
+    /// Run the image as a CP/M program on the bare Z80 and print what it prints.
+    #[arg(long)]
+    cpm: bool,
+    /// Frames to run.
+    #[arg(long, default_value_t = 60)]
+    frames: u32,
+    /// Write the final picture as a PNG.
+    #[arg(long)]
+    png: Option<PathBuf>,
+    /// Input script (TOML, see `cherry_test::InputScript`).
+    #[arg(long)]
+    input: Option<PathBuf>,
+    /// Also write `<png stem>-<frame>.png` at these frames.
+    #[arg(long, value_delimiter = ',')]
+    shots: Vec<u32>,
+    /// Expected frame hash (16 hex digits); a mismatch exits 1.
+    #[arg(long)]
+    expect: Option<String>,
+}
+
+fn run(args: &Args) -> anyhow::Result<bool> {
+    if args.cpm {
+        let com = std::fs::read(&args.image)?;
+        let r = cherry_test::cpm::run_com(&com, u64::MAX, true)?;
+        println!("\n({} instructions)", r.instructions);
+        return Ok(!r.output.contains("ERROR"));
+    }
+    let cart = cherry_test::load_cart(&args.image)?;
+    println!("{}", cherry_test::boot_line(&args.image, &cart));
+    if args.boot {
+        return Ok(true);
+    }
+    let mut sms = cherry_core::Sms::new(&cart, false);
+    let script = match &args.input {
+        Some(p) => cherry_test::InputScript::load(p)?,
+        None => cherry_test::InputScript::default(),
+    };
+    let start = std::time::Instant::now();
+    let mut shot_err = None;
+    cherry_test::run_with_input(&mut sms, &script, args.frames, |f, s| {
+        if args.shots.contains(&f) {
+            if let Some(base) = &args.png {
+                let stem = base.file_stem().unwrap_or_default().to_string_lossy();
+                let path = base.with_file_name(format!("{stem}-{f}.png"));
+                if let Err(e) = cherry_test::write_png(s, &path) {
+                    shot_err.get_or_insert(e);
+                }
+            }
+            println!("shot {f}: {:016x}", cherry_test::frame_hash(s));
+        }
+    })?;
+    if let Some(e) = shot_err {
+        return Err(e);
+    }
+    let dt = start.elapsed().as_secs_f64();
+    if let Some(p) = &args.png {
+        cherry_test::write_png(&sms, p)?;
+    }
+    let hash = format!("{:016x}", cherry_test::frame_hash(&sms));
+    println!("frames={} hash={hash} pc={:04x} ({:.1} fps)", args.frames, sms.cpu.pc, args.frames as f64 / dt.max(1e-9));
+    Ok(match &args.expect {
+        Some(want) => {
+            let ok = want.eq_ignore_ascii_case(&hash);
+            if !ok {
+                println!("FAIL: expected {want}");
+            }
+            ok
+        }
+        None => true,
+    })
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    match run(&args) {
+        Ok(true) => ExitCode::from(0),
+        Ok(false) => ExitCode::from(1),
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            ExitCode::from(2)
+        }
+    }
+}

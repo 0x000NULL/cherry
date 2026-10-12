@@ -1,0 +1,17 @@
+[package]
+name = "cherry-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Cherry's C ABI for the Fruit Basket iOS and Android apps (CORE-ABI v1.3, prefix fb_cherry_). An rlib: each app's one native library links it."
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+cherry-core = { path = "../cherry-core", features = ["savestate"] }
+
+[dev-dependencies]
+cherry-test = { path = "../cherry-test" }

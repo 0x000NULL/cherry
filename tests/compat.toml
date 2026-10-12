@@ -1,0 +1,77 @@
+# Commercial checkpoints: the exit titles in CHERRY_ROMS (read only; sha1s in each folder's
+# MANIFEST). cherry-test/tests/compat.rs checks each file's sha1, its header (product code and
+# region code) and the system it boots as, then runs it. Frame checkpoints (`[[title.shot]]`:
+# frame, xxh3 hash, optional input script) are pinned only after review of a
+# contact sheet; the PNGs are never committed. `pending` says which milestone pins them.
+
+[[title]]
+name = "alex-kidd"
+file = "sms/Alex Kidd in Miracle World (USA, Europe, Brazil) (En) (Rev 1).sms"
+sha1 = "6d052e0cca3f2712434efd856f733c03011be41c"
+system = "sms"
+product = 5067
+region_code = 4
+pending = "M2: the title screen"
+
+[[title]]
+name = "sonic-sms"
+file = "sms/Sonic The Hedgehog (USA, Europe, Brazil) (En).sms"
+sha1 = "6b9677e4a9abb37765d6db4658f4324251807e07"
+system = "sms"
+product = 7076
+region_code = 4
+pending = "M2: the title screen"
+
+[[title]]
+name = "phantasy-star"
+file = "sms/Phantasy Star (USA, Europe) (Rev A).sms"
+sha1 = "07fcf297be4f4c9d92cd3f119a7ac48467e06838"
+system = "sms"
+product = 9500
+region_code = 4
+pending = "M3: save, reboot, Continue"
+
+[[title]]
+name = "wonder-boy-iii"
+file = "sms/Wonder Boy III - The Dragon's Trap (USA, Europe).sms"
+sha1 = "99e73de2ffe5ea5d40998faec16504c226f4c1ba"
+system = "sms"
+product = 7026
+region_code = 4
+pending = "M5: password and battery"
+
+[[title]]
+name = "micro-machines"
+file = "sms/Micro Machines (Europe).sms"
+sha1 = "425621f350d011fd021850238c6de9999625fd69"
+system = "sms"
+product = 0
+region_code = 4
+pending = "M5: the Codemasters mapper"
+
+[[title]]
+name = "sonic-gg"
+file = "gg/Sonic The Hedgehog (Japan, USA) (En).gg"
+sha1 = "8923295c96b2e05da0a83a827fd709b033fc7332"
+system = "gg"
+product = 2408
+region_code = 6
+pending = "M2: the title screen"
+
+[[title]]
+name = "columns"
+file = "gg/Columns (USA, Europe, Brazil) (En) (Rev 2).gg"
+sha1 = "05b73f39a90fd59e01262cbd3f4e7a21575d468a"
+system = "gg"
+product = 2201
+region_code = 6
+pending = "M5: in play"
+
+[[title]]
+name = "shining-force"
+file = "gg/Shining Force - The Sword of Hajya (USA).gg"
+sha1 = "789734c4a837dffd2ad3e2c8de22cbd83836580d"
+system = "gg"
+product = 2524
+region_code = 7
+pending = "M5: in play"
