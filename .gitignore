@@ -29,3 +29,5 @@
 .env
 __pycache__/
 /tests/roms/**/build/
+# Cherry's own test ROMs are committed (tests/roms/bin, MANIFEST); CI rebuilds and diffs them.
+!tests/roms/bin/*.sms

@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Build WLA-DX at scripts/wla-dx-pin.txt (cached in tools\wla-dx-<tag>) and assemble Cherry's own
-  test ROMs: tests/roms/<name>/<name>.asm -> tests/roms/<name>/build/<name>.sms (gitignored).
+  test ROMs: tests/roms/<name>/<name>.asm -> tests/roms/bin/<name>.sms (committed, with
+  tests/roms/bin/MANIFEST: sha1 and name; objects in tests/roms/<name>/build/, gitignored).
   Same steps as scripts/build-test-roms.sh (which CI runs). Needs git, cmake and MinGW gcc.
 #>
 [CmdletBinding()]
@@ -44,5 +45,13 @@ foreach ($dir in Get-ChildItem (Join-Path $root 'tests\roms') -Directory) {
         & $link -S build/link.txt "build/$name.sms"
         if ($LASTEXITCODE) { throw "wlalink failed on $name" }
     } finally { Pop-Location }
-    Write-Host "built tests/roms/$name/build/$name.sms"
+    $bin = Join-Path $root 'tests/roms/bin'
+    New-Item -ItemType Directory -Force $bin | Out-Null
+    Copy-Item (Join-Path $build "$name.sms") (Join-Path $bin "$name.sms")
+    Write-Host "built tests/roms/bin/$name.sms"
 }
+$bin = Join-Path $root 'tests/roms/bin'
+$lines = Get-ChildItem $bin -Filter *.sms | Sort-Object Name | ForEach-Object {
+    "$((Get-FileHash -Algorithm SHA1 $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
+}
+[System.IO.File]::WriteAllText((Join-Path $bin 'MANIFEST'), (($lines -join "`n") + "`n"))

@@ -246,18 +246,12 @@ pub fn run_with_input(sms: &mut Sms, script: &InputScript, frames: u32, mut each
     Ok(())
 }
 
-/// Cherry's own test ROM `name`, built by scripts/build-test-roms (tests/roms/<name>/build/).
-/// `None` (skip) when it has not been built, unless CHERRY_TESTS_REQUIRED=1.
-pub fn own_rom(name: &str) -> Option<PathBuf> {
-    let p = workspace().join("tests").join("roms").join(name).join("build").join(format!("{name}.sms"));
-    if p.is_file() {
-        return Some(p);
-    }
-    if tests_required() {
-        panic!("{} is missing (run scripts/build-test-roms.ps1)", p.display());
-    }
-    eprintln!("skip: {} not built", p.display());
-    None
+/// Cherry's own test ROM `name`: tests/roms/bin/<name>.sms, committed (built from
+/// tests/roms/<name> by scripts/build-test-roms; CI rebuilds and diffs it).
+pub fn own_rom(name: &str) -> PathBuf {
+    let p = workspace().join("tests").join("roms").join("bin").join(format!("{name}.sms"));
+    assert!(p.is_file(), "{} is missing", p.display());
+    p
 }
 
 #[cfg(test)]

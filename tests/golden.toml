@@ -1,5 +1,5 @@
 # Test-ROM screen goldens (cherry-test/tests/golden.rs). [[golden]]: name, rom (`own:<name>` =
-# tests/roms/<name>/build/<name>.sms, `tests:<path>` = a file under CHERRY_TESTS_DIR), optional
+# tests/roms/bin/<name>.sms, `tests:<path>` = a file under CHERRY_TESTS_DIR), optional
 # input (tests/inputs), and [[golden.shot]]s: frame, hash (xxh3 of w, h, RGBA;
 # cherry_test::frame_hash). A hash is pinned only after review of a contact
 # sheet of the PNGs (CHERRY_GOLDEN_DUMP=<dir>); until then the shot has none. A shot with `pending`

@@ -1,5 +1,5 @@
 //! tests/golden.toml: test-ROM screen goldens. Each `[[golden]]` runs its ROM (`own:<name>` for
-//! Cherry's own tests/roms build, `tests:<path>` under CHERRY_TESTS_DIR) with an optional input
+//! Cherry's own tests/roms/bin/<name>.sms, `tests:<path>` under CHERRY_TESTS_DIR) with an optional input
 //! script, and every `[[golden.shot]]` with a `hash` must match the frame hash exactly. A shot
 //! without one is not pinned yet (it waits for its contact-sheet review): it runs
 //! and prints its hash. A pinned shot with `pending` is checked like any other; the milestone it
@@ -51,7 +51,7 @@ fn golden_screens() {
             continue;
         }
         let rom = if let Some(name) = g.rom.strip_prefix("own:") {
-            cherry_test::own_rom(name)
+            Some(cherry_test::own_rom(name))
         } else if let Some(rel) = g.rom.strip_prefix("tests:") {
             cherry_test::tests_dir().map(|d| d.join(rel)).filter(|p| {
                 let ok = p.is_file();

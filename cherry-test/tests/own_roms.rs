@@ -1,4 +1,5 @@
-//! Cherry's own test ROMs (tests/roms, MIT, built by scripts/build-test-roms with WLA-DX).
+//! Cherry's own test ROMs (tests/roms, MIT; tests/roms/bin, committed, built by
+//! scripts/build-test-roms with WLA-DX).
 //!
 //! hello.sms (the app golden) must reach MainLoop (fixed at 0070h) and sit there on HALT, with the
 //! frame interrupt counting every frame at C010h. vdptest.sms (Cherry's VDP tests) must pass all
@@ -11,7 +12,7 @@ const FRAME_COUNT: usize = 0x0010; // C010h in work RAM
 
 #[test]
 fn hello_reaches_its_main_loop() {
-    let Some(p) = cherry_test::own_rom("hello") else { return };
+    let p = cherry_test::own_rom("hello");
     let cart = cherry_test::load_cart(&p).unwrap();
     let h = cart.header.as_ref().expect("hello.sms has a header (.smstag)");
     assert_eq!((h.offset, h.region_code), (0x7FF0, 4));
@@ -38,7 +39,7 @@ fn hello_reaches_its_main_loop() {
 #[test]
 fn vdptest_passes() {
     const NAMES: [&str; 7] = ["V COUNTER", "FRAME IRQ", "LINE IRQ", "OVERFLOW 9", "NO OVERFLOW 8", "COLLISION", "NO COLLISION"];
-    let Some(p) = cherry_test::own_rom("vdptest") else { return };
+    let p = cherry_test::own_rom("vdptest");
     let sms = cherry_test::run(&p, 120).unwrap();
     assert_eq!(sms.bus.ram[0x0110], 0xA5, "vdptest did not finish");
     let bad: Vec<String> = NAMES
