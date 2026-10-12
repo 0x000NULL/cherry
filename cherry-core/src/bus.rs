@@ -4,12 +4,22 @@
 //! Sources: Charles MacDonald, *SMS/GG hardware notes* (2002-11-12) for the memory map, the port
 //! maps (SMS 2 / GG decoding on A7, A6, A0), ports 3E/3F/DC/DD, the GG's ports 00-06 and region
 //! detection through TH; SMS Power! "Mappers" for the Sega mapper (FFFC-FFFF, the fixed first 1K,
-//! cart RAM banking).
+//! cart RAM banking). The FM unit (a Japanese Master System, so a Japan-region SMS cart): ports
+//! F0h / F1h write the YM2413's address and data, F2h is the audio control (MacDonald 7.; SMS
+//! Power! "Audio Control Port": bit 0 FM on, bit 1 the PSG's mute, 00 PSG only, 01 FM only, 10
+//! neither, 11 both; read back with the I/O chip off (3Eh bit 2) in bits 1-0, bits 7-5 a 12-bit
+//! C-Sync counter's bits 11, 7, 3, counted here once a line).
 
 use crate::cart::{Cart, Region, System};
 use crate::cpu::z80::Z80Bus;
+use crate::opll::Opll;
 use crate::psg::Psg;
 use crate::vdp::{CYCLES_PER_LINE, Chip, FLAG_CYCLE, IRQ_CYCLE, Vdp};
+
+/// The FM chip's level in the mix: a full-scale FM voice (+-255) at 48 of a PSG channel's 32767
+/// full scale per unit, about 2 dB under a PSG channel at full volume (Cherry's choice, tuned by
+/// ear on the listening pass; the console's real mix is not documented).
+pub const FM_GAIN: i32 = 48;
 
 /// Pad buttons, as bits of [`Bus::pads`] (pressed = 1).
 pub mod button {
@@ -40,6 +50,12 @@ pub struct Bus {
     bank_off: [usize; 3],
     pub vdp: Vdp,
     pub psg: Psg,
+    /// The YM2413, when the machine has one (a Japan-region Master System).
+    pub fm: Option<Opll>,
+    /// Port F2h: bit 0 FM on, bit 1 PSG off (when bit 0 is clear).
+    pub audio_ctrl: u8,
+    /// The C-Sync counter port F2h reads back (12 bits).
+    csync: u16,
     pub system: System,
     pub region: Region,
     /// Port 3E (memory control) and 3F (I/O control).
@@ -75,6 +91,9 @@ impl Bus {
             bank_off: [0; 3],
             vdp: Vdp::new(chip, pal),
             psg: Psg::new(if pal { crate::CPU_HZ_PAL } else { crate::CPU_HZ }, 44_100),
+            fm: (cart.system == System::Sms && cart.region == Region::Japan).then(Opll::new),
+            audio_ctrl: 0,
+            csync: 0,
             system: cart.system,
             region: cart.region,
             mem_ctrl: 0xAB,
@@ -178,6 +197,21 @@ impl Bus {
         (c & 0x02 != 0 || c & 0x20 != 0, c & 0x08 != 0 || c & 0x80 != 0)
     }
 
+    /// Port F2h written: FM and PSG on or off (00 PSG, 01 FM, 10 neither, 11 both).
+    fn write_audio_ctrl(&mut self, v: u8) {
+        self.audio_ctrl = v & 3;
+        self.psg.mute = matches!(self.audio_ctrl, 1 | 2);
+        if self.audio_ctrl & 1 == 0 {
+            self.psg.ext = 0;
+        }
+    }
+
+    /// Port F2h read with the I/O chip off.
+    fn read_audio_ctrl(&self) -> u8 {
+        let c = self.csync;
+        ((c >> 11 & 1) << 7 | (c >> 7 & 1) << 6 | (c >> 3 & 1) << 5) as u8 | self.audio_ctrl
+    }
+
     fn write_io_ctrl(&mut self, v: u8) {
         // TH rising on either port latches the H counter (the light gun's mechanism; FluBBa's
         // test: 0 -> 1 latches, 1 -> 0 does not).
@@ -214,7 +248,7 @@ impl Z80Bus for Bus {
             0x81 => self.vdp.read_status(),
             _ => {
                 if self.mem_ctrl & 0x04 != 0 {
-                    return 0xFF;
+                    return if p == 0xF2 && self.fm.is_some() { self.read_audio_ctrl() } else { 0xFF };
                 }
                 if self.system == System::Gg && !matches!(p, 0xC0 | 0xC1 | 0xDC | 0xDD) {
                     return 0xFF;
@@ -241,13 +275,29 @@ impl Z80Bus for Bus {
             0x40 | 0x41 => self.psg.write(v),
             0x80 => self.vdp.write_data(v),
             0x81 => self.vdp.write_control(v),
-            _ => {}
+            _ => {
+                if let Some(fm) = &mut self.fm {
+                    match p {
+                        0xF0 => fm.write_addr(v),
+                        0xF1 => fm.write_data(v),
+                        0xF2 => self.write_audio_ctrl(v),
+                        _ => {}
+                    }
+                }
+            }
         }
     }
 
     #[inline(always)]
     fn tick(&mut self, t: u32) {
         self.cycles += t as u64;
+        if let Some(fm) = &mut self.fm {
+            // clocked from the CPU's clock: a sample every 72
+            fm.run(t);
+            if self.audio_ctrl & 1 != 0 {
+                self.psg.ext = fm.level * FM_GAIN;
+            }
+        }
         self.psg.run(t);
         let before = self.line_cycle;
         self.line_cycle += t;
@@ -256,6 +306,7 @@ impl Z80Bus for Bus {
         }
         if self.line_cycle >= CYCLES_PER_LINE {
             self.line_cycle -= CYCLES_PER_LINE;
+            self.csync = (self.csync + 1) & 0xFFF;
             if self.vdp.end_line() {
                 self.frame_done = true;
             }
@@ -268,5 +319,55 @@ impl Z80Bus for Bus {
         if self.line_cycle >= self.vdp.col_cycle {
             self.vdp.collision_point();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bus(region: Region) -> Bus {
+        let mut cart = Cart::load(&[0u8; 0x8000], Some("sms")).unwrap();
+        cart.region = region;
+        Bus::new(&cart, false)
+    }
+
+    #[test]
+    fn the_fm_unit_is_detected_through_port_f2() {
+        let mut b = bus(Region::Japan);
+        assert!(b.fm.is_some());
+        // the I/O chip off (3Eh bit 2), then F2h reads back what was written in bits 1-0
+        b.port_out(0x3E, 0xAB | 0x04);
+        b.port_out(0xF2, 0x01);
+        assert_eq!(b.port_in(0xF2) & 0x1F, 0x01);
+        b.port_out(0xF2, 0x00);
+        assert_eq!(b.port_in(0xF2) & 0x1F, 0x00);
+        // an export machine has none: the write is lost, the read floats
+        let mut e = bus(Region::Export);
+        assert!(e.fm.is_none());
+        e.port_out(0x3E, 0xAB | 0x04);
+        e.port_out(0xF2, 0x01);
+        assert_eq!(e.port_in(0xF2), 0xFF);
+    }
+
+    #[test]
+    fn port_f2_switches_fm_and_psg() {
+        let mut b = bus(Region::Japan);
+        for (v, psg_muted) in [(0, false), (1, true), (2, true), (3, false)] {
+            b.port_out(0xF2, v);
+            assert_eq!(b.psg.mute, psg_muted, "F2h = {v}");
+        }
+        // with FM on, the chip's level reaches the mixer as it runs
+        b.port_out(0xF2, 1);
+        for (r, v) in [(0x01, 0x21), (0x02, 0x3F), (0x05, 0xF0), (0x10, 0x20), (0x30, 0x00), (0x20, 0x19)] {
+            b.port_out(0xF0, r);
+            b.port_out(0xF1, v);
+        }
+        let mut heard = false;
+        for _ in 0..20_000 {
+            b.tick(4);
+            heard |= b.psg.ext != 0;
+        }
+        assert!(heard);
     }
 }

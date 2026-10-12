@@ -55,7 +55,7 @@ system = "sms"
 product = 9500
 region_code = 4  # the header says export; the file name's "(JP)" makes it Japan
 region_from_name = "japan"
-pending = "M4: the FM title (YM2413), compared with phantasy-star (PSG) on the same scenes"
+pending = "M4: the FM title (YM2413); audio.rs checks FM on, the listening pass judges it"
 
 [[title]]
 name = "wonder-boy-iii"

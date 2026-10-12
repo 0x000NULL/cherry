@@ -90,6 +90,15 @@ fn run(args: &Args) -> anyhow::Result<bool> {
         cherry_test::write_wav(p, &sound, 44_100)?;
         println!("wav: {} samples ({:.1} s)", sound.len(), sound.len() as f64 / 44_100.0);
     }
+    if let Some(fm) = &sms.bus.fm {
+        let ch: Vec<String> = fm.ch.iter().map(|c| format!("{}{:X}/{:X}", if c.key { '+' } else { '-' }, c.inst, c.vol)).collect();
+        println!(
+            "fm unit: port F2h = {:02x}, rhythm 0Eh = {:02x}, channels (key inst/vol) {}",
+            sms.bus.audio_ctrl,
+            fm.rhythm,
+            ch.join(" ")
+        );
+    }
     if let Some(p) = &args.save_out {
         match sms.save_ram() {
             Some(ram) => std::fs::write(p, ram).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?,

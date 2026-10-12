@@ -1,0 +1,15 @@
+# Phantasy Star (Japan): START, button 1 through the (shorter) opening, then Alis stands in Camineet
+# with the town music playing; phantasy-star-town.toml is the same for the USA / Europe version.
+# For the M4 listening pass: the PSG and FM versions over the same scenes.
+
+[[step]]
+at = 200
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 300
+buttons = ["B1"]
+frames = 5
+every = 60
+until = 1500

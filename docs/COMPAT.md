@@ -97,6 +97,42 @@ and 1 held high (sample playback relies on it), the white-noise taps, the GG ste
 GG only; the SMS 2 ignores it) and the sample count. Spectrograms of Sonic (SMS and GG) and
 Phantasy Star show clean harmonic notes, rests and the SEGA jingle.
 
+## YM2413
+
+The FM unit is present on a Japan-region Master System (the cart's name or header, or the Region
+setting). Phantasy Star (Japan) finds it through port F2h, switches to FM (F2h = 01h, the PSG
+off) and plays ROM instruments in rhythm mode (audio.rs checks it; an export machine has no unit).
+`opll/` unit tests: the log-sine / exponent path reproduces andete's measured peaks for all 16
+volumes and for envelope levels 0-127 exactly; A (F-number 288, block 4) plays at 437 Hz (the
+manual's 440 at 3.6 MHz); rate 32 decays in the manual's 64 samples a step; key-on damps, then
+attacks; the 19h-1Fh / 29h-2Fh / 39h-3Fh aliases; the rhythm keys.
+
+Where each value comes from:
+
+| Part | Value | Source |
+|---|---|---|
+| Phase | 19-bit counter, step `((2 fnum + pm) x MUL2 << block) >> 2` | andete 2015-03-16 (measured repeat lengths and periods; `pm` 0) |
+| Sine, exponent | 1024 steps, quarter-wave log-sine and 2^x tables, output +-255 (carrier), +-2047 (modulator) | andete 2015-03-11, 2015-04-09, 2015-12-03 (the 4-bit vs 1-bit drop) |
+| Envelope | 128 levels, 0.375 dB; level x 16 in the log domain | andete 2015-03-20 (counted levels), 2015-04-09 |
+| Rates | `4 R + Rks`, R = 0 stays; shift `13 - rate / 4`; rates 60-63: decay 2 a sample, attack instant | Yamaha Table III-2, III-7; andete 2015-03-20/27 (table regenerated from the measured structure) |
+| Step patterns | 4/8 `01010101` (measured), 5/8 `01011101`, 6/8 `01110111`, 7/8 `01111111` | andete 2015-03-27 (segment patterns: 3 long 2 short, 1 long 2 short, 6 short 1 long), 2016-02-10 (4/8 starts on 0; 5 OR 6 = 7; 4 is in all) |
+| Rates 52-59 | 52-55: the patterns every sample; 56-59: 1 a sample plus 0/2/4/6 of 8 | **Cherry's**: andete measured 52-59 not following the plain rule but the corrected tables were in code |
+| Attack | 127 95 71 53 39 28 20 13 9 5 1 0, interpolated between | andete 2015-03-27 (measured); the fit is Cherry's |
+| Damp | rate 12 (x4 + Rks) until level 120, then phase 0 and attack | Yamaha's diagram (DP 10 ms); andete 2015-12-03/31 ("closer to -45 dB"); the end level is **Cherry's** |
+| Release | carrier only; SUS: 5, sustained: RR, percussive: 7 | Yamaha (SUS = RR 5; RR' 310 ms = rate 28; RS 1.2 s = rate 20); andete 2015-12-31 (modulator never releases) |
+| Sustain | decay stops when level >> 3 == SL (equality) | andete 2015-12-24/31 |
+| KSL | Table III-5 in 0.375 dB steps; bits 10 = half, 01 = table, 11 = double | Yamaha (andete 2015-12-16 confirmed the levels) |
+| AM | 14-level triangle, 64 samples a step, 210 steps (3.7 Hz), level x 16 | andete 2015-11-28 (measured durations, depth 4.8 dB) |
+| Vibrato | `f = fnum >> 6`: 0, f/2, f, f/2, 0, -f/2, -f, -f/2, 1024 samples a step, added to 2 fnum | andete 2015-12-01 (measured row 0 +3 +7 +3 0 -3 -7 -3, ~14 cents); the halving into `2 fnum` is Cherry's to give 14 cents |
+| Modulation | carrier phase + 2 x the modulator's previous output | andete 2015-12-03 (x16 on the +-255 scale; one sample apart) |
+| Feedback | `(out[n-1] + out[n-2]) >> (8 - FB)` | andete 2015-12-12 (sum of the last two); Yamaha Table III-6 (FB 7 = 4 pi) for the shift |
+| Rhythm | slots, patches, volumes in 36h-38h, outputs doubled | Yamaha III-1-7, III-9, Figure III-3 (c); the ROM dump |
+| Rhythm voices | HH: the square of (HH phase bit 18 XOR TC phase bit 18) XOR noise; TC: that square; SD: its own sine, sign flipped by noise; TOM: a plain sine; noise: 23-bit LFSR (taps 23, 18) | **Cherry's design** (the measurement page was code-heavy and skipped); to be judged on the listening pass |
+| Mix | FM voice x 48 into the PSG's mixer (about 2 dB under a full PSG channel) | **Cherry's**, tuned by ear |
+
+Not emulated: the test register (0Fh), write timing (the 12 / 84 clock waits), the +0 / -0 DAC
+levels, the DAC's non-linearity.
+
 ## Titles
 
 sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes pinned in

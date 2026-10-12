@@ -14,7 +14,9 @@
 //! sample rate (each output sample is the mean of the PSG ticks it covers), mixed to stereo
 //! through port 06h (the Game Gear's; FFh, both sides, on the Master System) and passed through
 //! a DC blocker (the outputs swing 0..+1; the console's coupling capacitors centre them).
-//! Samples are kept until [`Psg::drain`] takes them.
+//! Samples are kept until [`Psg::drain`] takes them. The YM2413's output joins the mix through
+//! [`Psg::ext`] (the bus sets it as the FM chip runs), so both share one resampler; [`Psg::mute`]
+//! is the Japanese Master System's PSG off bit (port F2h).
 
 /// The output level of each volume step (2 dB apart; 15 is silence), full scale 32767.
 pub const VOLUME: [i32; 16] = [32767, 26028, 20675, 16422, 13045, 10362, 8231, 6568, 5193, 4125, 3277, 2603, 2067, 1642, 1304, 0];
@@ -53,6 +55,11 @@ pub struct Psg {
     acc_n: u32,
     /// DC blocker state per side: the last input and output.
     dc: [(f32, f32); 2],
+    /// Another source's level, added to both sides each tick (the FM chip; same scale as a
+    /// channel's [`VOLUME`]).
+    pub ext: i32,
+    /// The PSG's own channels are not heard.
+    pub mute: bool,
     /// Samples made since the last drain.
     #[cfg_attr(feature = "savestate", serde(skip))]
     out: Vec<[i16; 2]>,
@@ -84,6 +91,8 @@ impl Psg {
             acc: [0; 2],
             acc_n: 0,
             dc: [(0.0, 0.0); 2],
+            ext: 0,
+            mute: false,
             out: Vec::with_capacity(rate as usize / 10),
         }
     }
@@ -155,8 +164,8 @@ impl Psg {
             }
         }
         // the mix: each channel's level while its output is high, to the sides port 06h names
-        let mut side = [0i64; 2];
-        for ch in 0..4 {
+        let mut side = [self.ext as i64; 2];
+        for ch in 0..if self.mute { 0 } else { 4 } {
             let high = match ch {
                 3 => self.lfsr & 1 != 0,
                 _ => self.flip[ch] || self.tone[ch] <= 1,

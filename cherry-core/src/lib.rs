@@ -7,6 +7,7 @@
 pub mod bus;
 pub mod cart;
 pub mod cpu;
+pub mod opll;
 pub mod psg;
 pub mod vdp;
 

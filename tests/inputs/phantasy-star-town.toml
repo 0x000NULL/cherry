@@ -1,0 +1,15 @@
+# Phantasy Star, either version (USA / Europe Rev A or Japan): START, button 1 through the
+# opening, then Alis stands in Camineet with the town music playing. For the M4 listening pass:
+# the PSG and FM versions over the same scenes.
+
+[[step]]
+at = 200
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 300
+buttons = ["B1"]
+frames = 5
+every = 60
+until = 1880
