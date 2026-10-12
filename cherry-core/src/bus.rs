@@ -4,13 +4,14 @@
 //! Sources: Charles MacDonald, *SMS/GG hardware notes* (2002-11-12) for the memory map, the port
 //! maps (SMS 2 / GG decoding on A7, A6, A0), ports 3E/3F/DC/DD, the GG's ports 00-06 and region
 //! detection through TH; SMS Power! "Mappers" for the Sega mapper (FFFC-FFFF, the fixed first 1K,
-//! cart RAM banking). The FM unit (a Japanese Master System, so a Japan-region SMS cart): ports
+//! cart RAM banking) and the Codemasters mapper (a register over each slot, banks 0, 1, 0 at
+//! power-on, no fixed 1K, 4000h bit 7 putting 8K of cart RAM at A000-BFFF). The FM unit (a Japanese Master System, so a Japan-region SMS cart): ports
 //! F0h / F1h write the YM2413's address and data, F2h is the audio control (MacDonald 7.; SMS
 //! Power! "Audio Control Port": bit 0 FM on, bit 1 the PSG's mute, 00 PSG only, 01 FM only, 10
 //! neither, 11 both; read back with the I/O chip off (3Eh bit 2) in bits 1-0, bits 7-5 a 12-bit
 //! C-Sync counter's bits 11, 7, 3, counted here once a line).
 
-use crate::cart::{Cart, Region, System};
+use crate::cart::{Cart, Mapper, Region, System};
 use crate::cpu::z80::Z80Bus;
 use crate::opll::Opll;
 use crate::psg::Psg;
@@ -45,8 +46,11 @@ pub struct Bus {
     pub cart_ram_used: bool,
     /// Cart RAM changed since the frontend last saved it.
     pub cart_ram_dirty: bool,
-    /// The mapper registers FFFC-FFFF.
+    pub mapper: Mapper,
+    /// The mapper registers: Sega's FFFC-FFFF (control, slots 0-2); Codemasters' slots in 1-3.
     pub map: [u8; 4],
+    /// Codemasters: cart RAM at A000-BFFF (4000h bit 7).
+    pub cm_ram: bool,
     bank_off: [usize; 3],
     pub vdp: Vdp,
     pub psg: Psg,
@@ -87,7 +91,12 @@ impl Bus {
             cart_ram: vec![0; 0x8000],
             cart_ram_used: false,
             cart_ram_dirty: false,
-            map: [0, 0, 1, 2],
+            mapper: cart.mapper,
+            map: match cart.mapper {
+                Mapper::Sega => [0, 0, 1, 2],
+                Mapper::Codemasters => [0, 0, 1, 0],
+            },
+            cm_ram: false,
             bank_off: [0; 3],
             vdp: Vdp::new(chip, pal),
             psg: Psg::new(if pal { crate::CPU_HZ_PAL } else { crate::CPU_HZ }, 44_100),
@@ -121,9 +130,16 @@ impl Bus {
     fn read_mem(&self, a: u16) -> u8 {
         let a = a as usize;
         match a {
-            0x0000..=0x03FF => self.rom[a],
-            0x0400..=0x3FFF => self.rom[self.bank_off[0] + a],
+            0x0000..=0x03FF if self.mapper == Mapper::Sega => self.rom[a],
+            0x0000..=0x3FFF => self.rom[self.bank_off[0] + a],
             0x4000..=0x7FFF => self.rom[self.bank_off[1] + (a - 0x4000)],
+            0x8000..=0xBFFF if self.mapper == Mapper::Codemasters => {
+                if self.cm_ram && a >= 0xA000 {
+                    self.cart_ram[a - 0xA000]
+                } else {
+                    self.rom[self.bank_off[2] + (a - 0x8000)]
+                }
+            }
             0x8000..=0xBFFF => {
                 if self.map[0] & 0x08 != 0 {
                     self.cart_ram[self.cart_ram_bank() + (a - 0x8000)]
@@ -141,6 +157,9 @@ impl Bus {
 
     #[inline(always)]
     fn write_mem(&mut self, a: u16, v: u8) {
+        if self.mapper == Mapper::Codemasters {
+            return self.write_codemasters(a, v);
+        }
         match a {
             0x8000..=0xBFFF if self.map[0] & 0x08 != 0 => {
                 let i = self.cart_ram_bank() + (a as usize - 0x8000);
@@ -164,6 +183,33 @@ impl Bus {
             }
             _ => {}
         }
+    }
+
+    /// A write with the Codemasters mapper: anywhere in a slot sets its bank; 4000h-7FFFh's bit 7
+    /// also maps cart RAM over A000-BFFF, where writes then go to the RAM.
+    fn write_codemasters(&mut self, a: u16, v: u8) {
+        match a {
+            0x0000..=0x3FFF => self.map[1] = v,
+            0x4000..=0x7FFF => {
+                self.map[2] = v & 0x7F;
+                self.cm_ram = v & 0x80 != 0;
+                self.cart_ram_used |= self.cm_ram;
+            }
+            0xA000..=0xBFFF if self.cm_ram => {
+                let i = a as usize - 0xA000;
+                if self.cart_ram[i] != v {
+                    self.cart_ram[i] = v;
+                    self.cart_ram_dirty = true;
+                }
+                return;
+            }
+            0x8000..=0xBFFF => self.map[3] = v,
+            _ => {
+                self.ram[a as usize & 0x1FFF] = v;
+                return;
+            }
+        }
+        self.remap();
     }
 
     /// Port DC: pad 1, and pad 2's up/down. Pressed buttons read 0.
@@ -330,6 +376,41 @@ mod tests {
         let mut cart = Cart::load(&[0u8; 0x8000], Some("sms")).unwrap();
         cart.region = region;
         Bus::new(&cart, false)
+    }
+
+    /// Four 16K banks, each filled with its number, with a Codemasters header in bank 1.
+    fn codemasters() -> Bus {
+        let mut rom: Vec<u8> = (0..4u8).flat_map(|b| [b; 0x4000]).collect();
+        rom[0x7FE0..0x7FF0].copy_from_slice(&[4, 0x31, 0x08, 0x93, 0x10, 0x59, 0x34, 0x12, 0xCC, 0xED, 0, 0, 0, 0, 0, 0]);
+        let cart = Cart::load(&rom, Some("sms")).unwrap();
+        assert_eq!(cart.mapper, Mapper::Codemasters);
+        Bus::new(&cart, false)
+    }
+
+    #[test]
+    fn the_codemasters_mapper() {
+        let mut b = codemasters();
+        // banks 0, 1, 0 at power-on
+        assert_eq!((b.read(0x0000), b.read(0x4000), b.read(0x8000)), (0, 1, 0));
+        // a write anywhere in a slot sets its bank; slot 0 has no fixed first 1K
+        b.write(0x8000, 3);
+        b.write(0x1234, 2);
+        assert_eq!((b.read(0x0000), b.read(0x03FF), b.read(0xBFFF)), (2, 2, 3));
+        // FFFC-FFFF are only RAM here
+        b.write(0xFFFF, 0);
+        assert_eq!(b.read(0x8000), 3);
+        // 4000h's bit 7: cart RAM over A000-BFFF, ROM below
+        b.write(0x4000, 0x81);
+        assert_eq!(b.read(0x4000), 1);
+        b.write(0xA000, 0x55);
+        assert_eq!((b.read(0x9FFF), b.read(0xA000)), (3, 0x55));
+        assert!(b.cart_ram_dirty);
+        // a Sega-mapper cart keeps its first 1K fixed
+        let mut rom: Vec<u8> = (0..4u8).flat_map(|b| [b; 0x4000]).collect();
+        rom[0x7FE0] = 0;
+        let mut s = Bus::new(&Cart::load(&rom, Some("sms")).unwrap(), false);
+        s.write(0xFFFD, 2);
+        assert_eq!((s.read(0x0000), s.read(0x0400)), (0, 2));
     }
 
     #[test]

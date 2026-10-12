@@ -4,6 +4,22 @@
 //! reserved bytes, a checksum, the BCD product code, the version and, in the last byte, the
 //! region/system code (high nibble) and the ROM size code (low nibble). Japanese SMS carts often
 //! have none.
+//!
+//! The mapper: Sega's, unless the cart carries a Codemasters header (SMS Power! "Codemasters
+//! header": at 7FE0h the bank count, a BCD date, a checksum word and its complement, which sum
+//! to zero, then six zero bytes), which means the Codemasters mapper (SMS Power! "Mappers").
+
+/// How the cart maps its ROM (and RAM) into the Z80's space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
+pub enum Mapper {
+    /// FFFC-FFFF, the first 1K fixed, cart RAM in slot 2.
+    #[default]
+    Sega,
+    /// A register at the start of each slot (writes anywhere in it), no fixed 1K; 8K of cart
+    /// RAM at A000-BFFF when 4000h's bit 7 is set (Ernie Els Golf).
+    Codemasters,
+}
 
 /// The machine a cart runs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -105,6 +121,20 @@ pub struct Cart {
     pub header: Option<Header>,
     pub system: System,
     pub region: Region,
+    pub mapper: Mapper,
+}
+
+/// True when `rom` carries a Codemasters header at 7FE0h: a bank count of 1 to the ROM's banks,
+/// a non-zero checksum word whose complement word sums with it to 10000h, and 7FEA-7FEF zero.
+pub fn has_codemasters_header(rom: &[u8]) -> bool {
+    if rom.len() < 0x8000 {
+        return false;
+    }
+    let h = &rom[0x7FE0..0x7FF0];
+    let sum = u16::from_le_bytes([h[6], h[7]]);
+    let comp = u16::from_le_bytes([h[8], h[9]]);
+    let banks = h[0] as usize;
+    sum != 0 && sum.wrapping_add(comp) == 0 && h[10..].iter().all(|&b| b == 0) && (1..=rom.len() / 0x4000).contains(&banks)
 }
 
 impl Cart {
@@ -136,7 +166,8 @@ impl Cart {
         let banks = rom.len().div_ceil(0x4000);
         let mut padded = rom.to_vec();
         padded.resize(banks * 0x4000, 0xFF);
-        Ok(Cart { rom: padded, header, system, region })
+        let mapper = if has_codemasters_header(&padded) { Mapper::Codemasters } else { Mapper::Sega };
+        Ok(Cart { rom: padded, header, system, region, mapper })
     }
 
     /// Applies the region a file name's tags name ([`region_from_name`]), if they name one. The

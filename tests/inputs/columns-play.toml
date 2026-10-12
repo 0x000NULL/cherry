@@ -1,0 +1,9 @@
+# Columns (GG): START through the title and menus into a game; the columns fall on their own.
+# Used by compat.rs (the M5 checkpoint).
+
+[[step]]
+at = 300
+buttons = ["START"]
+frames = 6
+every = 120
+until = 900

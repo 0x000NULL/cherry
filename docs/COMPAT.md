@@ -139,6 +139,15 @@ sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes p
 `tests/compat.toml`. Pinned title screens (M2, reviewed): Alex Kidd frame 480, Sonic (SMS) 240,
 Sonic (GG) 480 (the GG window).
 
+M5 (scripted, `tests/inputs`; shots waiting for review): every exit title in
+play. Sonic (SMS) frame 1400, Green Hill act 1 with three lives (`sonic-sms-play.toml`); Wonder
+Boy III frame 1800, NEW GAME and the opening castle (`wonder-boy-iii-play.toml`; its password
+screen is reached through CONTINUE); Micro Machines frame 3000, the Powerboats qualifying race
+(`micro-machines-race.toml`: the Codemasters mapper, found by its 7FE0h header; the game runs in
+the 224-line mode); Sonic (GG) frame 2100, Green Hill with 10 rings (`sonic-gg-play.toml`, after
+the frame-480 title shot); Columns frame 1800, a game under way (`columns-play.toml`). Shining
+Force boots to its intro (the brief's GG pick is Columns or Shining Force).
+
 M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
 - **Alex Kidd** plays: button 1 at the title, then walking right, jumping and punching through
   level 1 (`alex-kidd-play.toml`, frame 1300). `cherry --bench 3600`: about 3,000 fps (50× full
@@ -156,7 +165,7 @@ M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
 | Phantasy Star (Rev A) | SMS | 9500 v3, region 4 | title screen (START / CONTINUE) |
 | Phantasy Star (Japan), the M4 FM title | SMS | 9500 v0, region 4 (says export; the file name's "(JP)" makes it Japan) | runs |
 | Wonder Boy III: The Dragon's Trap | SMS | 7026, region 4 | runs |
-| Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5) |
+| Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5; runs since) |
 | Sonic The Hedgehog (Japan, USA) | GG | 2408, region 6 | title screen |
 | Columns (Rev 2) | GG | 2201, region 6 | title screen |
 | Shining Force: The Sword of Hajya | GG | 2524, region 7 | intro text |

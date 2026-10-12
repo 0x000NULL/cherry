@@ -1,0 +1,21 @@
+# Sonic The Hedgehog (SMS): button 1 at the title, then running right through Green Hill act 1
+# with jumps (button 1). Used by compat.rs (the M5 checkpoint).
+
+[[step]]
+at = 300
+buttons = ["B1"]
+frames = 6
+every = 120
+until = 900
+
+[[step]]
+at = 1000
+buttons = ["RIGHT"]
+frames = 800
+
+[[step]]
+at = 1040
+buttons = ["RIGHT", "B1"]
+frames = 10
+every = 60
+until = 1800

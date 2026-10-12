@@ -1,0 +1,27 @@
+# Micro Machines (Europe): button 1 at the title, then LEFT and button 1 through each menu (one
+# player, Challenge, the first driver), into the Powerboats qualifying race; then button 1 held
+# (accelerate) from frame 2400. Used by compat.rs (the M5 Codemasters-mapper checkpoint).
+
+[[step]]
+at = 1000
+buttons = ["B1"]
+frames = 6
+
+[[step]]
+at = 1150
+buttons = ["LEFT"]
+frames = 10
+every = 100
+until = 2400
+
+[[step]]
+at = 1200
+buttons = ["B1"]
+frames = 6
+every = 100
+until = 2400
+
+[[step]]
+at = 2400
+buttons = ["B1"]
+frames = 600

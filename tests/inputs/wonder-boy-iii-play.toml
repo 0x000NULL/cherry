@@ -1,0 +1,37 @@
+# Wonder Boy III: The Dragon's Trap (USA, Europe): START, DOWN to NEW GAME, button 1, then
+# walking right with jumps (button 2) and sword swings (button 1) through the opening castle.
+# Used by compat.rs (the M5 checkpoint).
+
+[[step]]
+at = 300
+buttons = ["B1"]
+frames = 6
+
+[[step]]
+at = 420
+buttons = ["DOWN"]
+frames = 6
+
+[[step]]
+at = 480
+buttons = ["B1"]
+frames = 6
+
+[[step]]
+at = 700
+buttons = ["RIGHT"]
+frames = 1100
+
+[[step]]
+at = 760
+buttons = ["RIGHT", "B2"]
+frames = 12
+every = 150
+until = 1800
+
+[[step]]
+at = 830
+buttons = ["RIGHT", "B1"]
+frames = 6
+every = 150
+until = 1800

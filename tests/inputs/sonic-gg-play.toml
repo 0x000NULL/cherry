@@ -1,0 +1,21 @@
+# Sonic The Hedgehog (GG): START at the title (after the frame-480 title shot), then running right
+# through Green Hill act 1 with jumps (button 1). Used by compat.rs (the M5 checkpoint).
+
+[[step]]
+at = 540
+buttons = ["START"]
+frames = 6
+every = 120
+until = 1140
+
+[[step]]
+at = 1240
+buttons = ["RIGHT"]
+frames = 800
+
+[[step]]
+at = 1280
+buttons = ["RIGHT", "B1"]
+frames = 10
+every = 60
+until = 2040
