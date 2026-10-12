@@ -2,19 +2,23 @@
 # tests/roms/<name>/build/<name>.sms, `tests:<path>` = a file under CHERRY_TESTS_DIR), optional
 # input (tests/inputs), and [[golden.shot]]s: frame, hash (xxh3 of w, h, RGBA;
 # cherry_test::frame_hash). A hash is pinned only after review of a contact
-# sheet of the PNGs (CHERRY_GOLDEN_DUMP=<dir>); until then the shot has none.
+# sheet of the PNGs (CHERRY_GOLDEN_DUMP=<dir>); until then the shot has none. A shot with `pending`
+# is pinned but known to change at that milestone (its screen shows today's known failures).
+# Reviewed and approved 2026-10-12 (M2 contact sheet, 7cbad98).
 
 [[golden]]
 name = "hello"
 rom = "own:hello"
 [[golden.shot]]
 frame = 60
+hash = "ffe83157e1b67e01"
 
 [[golden]]
 name = "vdptest"
 rom = "own:vdptest"
 [[golden.shot]]
 frame = 120
+hash = "cd327723702201d6"
 
 # FluBBa's SMS VDP Test, its three results pages (data, misc, sprites).
 [[golden]]
@@ -23,7 +27,12 @@ rom = "tests:flubba/VDPTEST.sms"
 input = "flubba-vdptest.toml"
 [[golden.shot]]
 frame = 1000  # the data page
+hash = "dbd0b94b7a3081a2"
 [[golden.shot]]
 frame = 2000  # misc
+hash = "4cfdc55821be3f44"
+pending = "M7: H-count checks (32/34/35, 52, 60)"
 [[golden.shot]]
 frame = 2590  # sprites
+hash = "da434597831156ed"
+pending = "M7: H-count checks (32/34/35, 52, 60)"

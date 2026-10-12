@@ -11,9 +11,9 @@ sha1 = "6d052e0cca3f2712434efd856f733c03011be41c"
 system = "sms"
 product = 5067
 region_code = 4
-pending = "M2: the title screen (hash after the contact-sheet review)"
 [[title.shot]]
 frame = 480  # the title screen, PUSH START BUTTON
+hash = "8fff4b654fef3f2e"
 
 [[title]]
 name = "sonic-sms"
@@ -22,9 +22,9 @@ sha1 = "6b9677e4a9abb37765d6db4658f4324251807e07"
 system = "sms"
 product = 7076
 region_code = 4
-pending = "M2: the title screen (hash after the contact-sheet review)"
 [[title.shot]]
 frame = 240  # the title screen, PRESS BUTTON
+hash = "c241a81508e13a81"
 
 [[title]]
 name = "phantasy-star"
@@ -70,9 +70,9 @@ sha1 = "8923295c96b2e05da0a83a827fd709b033fc7332"
 system = "gg"
 product = 2408
 region_code = 6
-pending = "M2: the title screen (hash after the contact-sheet review)"
 [[title.shot]]
 frame = 480  # the title screen, PRESS START BUTTON
+hash = "f57e2bdc252401bd"
 
 [[title]]
 name = "columns"

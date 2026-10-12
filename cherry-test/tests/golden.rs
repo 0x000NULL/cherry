@@ -2,7 +2,8 @@
 //! Cherry's own tests/roms build, `tests:<path>` under CHERRY_TESTS_DIR) with an optional input
 //! script, and every `[[golden.shot]]` with a `hash` must match the frame hash exactly. A shot
 //! without one is not pinned yet (it waits for its contact-sheet review): it runs
-//! and prints its hash. `CHERRY_GOLDEN_DUMP=<dir>` writes every shot as `<name>-<frame>.png`
+//! and prints its hash. A pinned shot with `pending` is checked like any other; the milestone it
+//! names re-pins it. `CHERRY_GOLDEN_DUMP=<dir>` writes every shot as `<name>-<frame>.png`
 //! there (the contact sheet); `CHERRY_GOLDEN_ONLY=<name>` narrows the run.
 
 use cherry_core::Sms;
@@ -29,6 +30,10 @@ struct Shot {
     frame: u32,
     #[serde(default)]
     hash: Option<String>,
+    /// Pinned, but known to change at this milestone (the screen shows known failures).
+    #[serde(default)]
+    #[allow(dead_code)]
+    pending: Option<String>,
 }
 
 #[test]

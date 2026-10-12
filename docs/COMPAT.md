@@ -4,12 +4,13 @@ Every test and title checked, with its result. Each failure states its cause. Go
 `tests/golden.toml` (test ROMs) and `tests/compat.toml` (titles, with xxh3 frame checkpoints); a
 golden is pinned only after its PNG has been reviewed.
 
-**Summary (2026-10-12, M2 in progress):** the Z80 passes every SingleStepTests case and both
+**Summary (2026-10-12, M2 done):** the Z80 passes every SingleStepTests case and both
 exercisers. FluBBa's SMS VDP Test: 50 of 55 checks pass; the five left are cycle-exact H count
 measurements of the IRQs and the INT, COL and OVR flags (below). Cherry's own vdptest.sms passes
 all 7 of its checks.
-All eight exit titles load (sha1, header, system) and run; Mode 4 already draws most of them
-(not yet checked against anything: the VDP is M2). Micro Machines needs the Codemasters mapper
+All eight exit titles load (sha1, header, system) and run. The M2 goldens are pinned (reviewed
+and approved): hello, vdptest, FluBBa's three pages (misc and sprites marked to change at
+M7) and the Alex Kidd, Sonic (SMS) and Sonic (GG) title screens. Micro Machines needs the Codemasters mapper
 (M5) and shows a blank screen.
 
 ## Z80
@@ -89,7 +90,8 @@ borders).
 ## Titles
 
 sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes pinned in
-`tests/compat.toml`. Shots are pinned from M2.
+`tests/compat.toml`. Pinned title screens (M2, reviewed): Alex Kidd frame 480, Sonic (SMS) 240,
+Sonic (GG) 480 (the GG window).
 
 | Title | System | Header | M0 (600 frames, no input) |
 |---|---|---|---|
