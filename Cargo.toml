@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["cherry-core", "cherry-test"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+authors = ["Ethan Aldrich"]
+rust-version = "1.89"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package.cherry-core]
+opt-level = 3
+
+# The Z80 is generic over its bus, so the harness's buses (zexall: billions of instructions)
+# monomorphise here.
+[profile.dev.package.cherry-test]
+opt-level = 3
+
+[profile.release]
+debug = 1
+lto = "thin"
+codegen-units = 4
+
+# Shipped binaries (the release workflow builds with `--profile dist`). Judge speed only here.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+debug = false
+
+# The SingleStepTests are 1.3 GB of JSON.
+[profile.dev.package.serde_json]
+opt-level = 3

@@ -1,0 +1,6 @@
+# Shell scripts run inside Linux containers; the test-ROM sources are hashed byte for byte.
+*.sh text eol=lf
+tests/roms/** text eol=lf
+*.png binary
+*.ico binary
+*.bin binary
