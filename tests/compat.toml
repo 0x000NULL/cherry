@@ -31,7 +31,8 @@ input = "sonic-sms-play.toml"  # from frame 300, after the title shot
 frame = 240  # the title screen, PRESS BUTTON
 hash = "c241a81508e13a81"
 [[title.shot]]
-frame = 1400  # in play: Green Hill act 1, three lives (M5, waiting for review)
+frame = 1400  # in play: Green Hill act 1, mid-run, three lives
+hash = "0bf7a7ae38b23297"
 
 [[title]]
 name = "phantasy-star"
@@ -69,7 +70,8 @@ product = 7026
 region_code = 4
 input = "wonder-boy-iii-play.toml"
 [[title.shot]]
-frame = 1800  # in play: the opening castle, sword and shield (M5, waiting for review)
+frame = 1800  # in play: the opening castle, sword and shield
+hash = "9056c03820b868a5"
 
 [[title]]
 name = "micro-machines"
@@ -80,7 +82,8 @@ product = 0
 region_code = 4
 input = "micro-machines-race.toml"  # the Codemasters mapper (cart.rs detects its header)
 [[title.shot]]
-frame = 3000  # in play: the Powerboats qualifying race (M5, waiting for review)
+frame = 3000  # in play: the Powerboats qualifying race (224-line mode)
+hash = "d7fe0e4e2ca7ec03"
 
 [[title]]
 name = "sonic-gg"
@@ -94,7 +97,8 @@ input = "sonic-gg-play.toml"  # from frame 540, after the title shot
 frame = 480  # the title screen, PRESS START BUTTON
 hash = "f57e2bdc252401bd"
 [[title.shot]]
-frame = 2100  # in play: Green Hill act 1, 10 rings (M5, waiting for review)
+frame = 2100  # in play: Green Hill act 1, 10 rings
+hash = "3e7e0a597cf7b7ab"
 
 [[title]]
 name = "columns"
@@ -105,7 +109,8 @@ product = 2201
 region_code = 6
 input = "columns-play.toml"
 [[title.shot]]
-frame = 1800  # in play: columns falling (M5, waiting for review)
+frame = 1800  # in play: a game under way
+hash = "735759c9cfba5d01"
 
 [[title]]
 name = "shining-force"

@@ -139,14 +139,18 @@ sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes p
 `tests/compat.toml`. Pinned title screens (M2, reviewed): Alex Kidd frame 480, Sonic (SMS) 240,
 Sonic (GG) 480 (the GG window).
 
-M5 (scripted, `tests/inputs`; shots waiting for review): every exit title in
-play. Sonic (SMS) frame 1400, Green Hill act 1 with three lives (`sonic-sms-play.toml`); Wonder
+M5 (scripted, `tests/inputs`; hashes pinned after review of a82cb10): every
+exit title in play. Sonic (SMS) frame 1400, Green Hill act 1 with three lives (`sonic-sms-play.toml`); Wonder
 Boy III frame 1800, NEW GAME and the opening castle (`wonder-boy-iii-play.toml`; its password
 screen is reached through CONTINUE); Micro Machines frame 3000, the Powerboats qualifying race
 (`micro-machines-race.toml`: the Codemasters mapper, found by its 7FE0h header; the game runs in
 the 224-line mode); Sonic (GG) frame 2100, Green Hill with 10 rings (`sonic-gg-play.toml`, after
-the frame-480 title shot); Columns frame 1800, a game under way (`columns-play.toml`). Shining
-Force boots to its intro (the brief's GG pick is Columns or Shining Force).
+the frame-480 title shot); Columns frame 1800, a game under way (`columns-play.toml`).
+Not checkpointed: Shining Force (it boots to its intro; the Game Gear exit pick is
+Columns *or* Shining Force) and Wonder Boy III's password (the US version has no battery save;
+entering a password from a real run is on the optional hand-play list). Korean (MSX-style)
+mappers are not implemented: v1.0 calls for them only if an exit title needs one, and none
+does.
 
 M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
 - **Alex Kidd** plays: button 1 at the title, then walking right, jumping and punching through
