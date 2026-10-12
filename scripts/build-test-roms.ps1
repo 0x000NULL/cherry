@@ -17,14 +17,22 @@ $wla = Join-Path $ToolsDir "wla-dx-$tag"
 $asm = Join-Path $wla 'bin\wla-z80.exe'
 $link = Join-Path $wla 'bin\wlalink.exe'
 if (-not ((Test-Path $asm) -and (Test-Path $link))) {
+    foreach ($tool in 'git', 'cmake', 'gcc', 'mingw32-make') {
+        if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+            throw "building WLA-DX needs $tool on PATH (git, cmake, MinGW-W64 gcc and mingw32-make). The built ROMs are committed in tests/roms/bin: this is only needed after changing tests/roms."
+        }
+    }
     $src = "$wla-src"
     if (Test-Path $src) { Remove-Item -Recurse -Force $src }
     git init -q $src
     git -C $src remote add origin https://github.com/vhelin/wla-dx.git
     git -C $src fetch -q --depth 1 origin $commit
+    if ($LASTEXITCODE) { throw "fetching WLA-DX $commit failed" }
     git -C $src checkout -q --detach FETCH_HEAD
-    cmake -S $src -B "$src\build" -G 'MinGW Makefiles' -DCMAKE_BUILD_TYPE=Release | Out-Null
-    cmake --build "$src\build" --target wla-z80 wlalink -j 8 | Out-Null
+    $log = cmake -S $src -B "$src\build" -G 'MinGW Makefiles' -DCMAKE_BUILD_TYPE=Release 2>&1
+    if ($LASTEXITCODE) { $log | Write-Host; throw "cmake could not configure WLA-DX (output above)" }
+    $log = cmake --build "$src\build" --target wla-z80 wlalink -j 8 2>&1
+    if ($LASTEXITCODE) { $log | Write-Host; throw "cmake could not build WLA-DX (output above)" }
     New-Item -ItemType Directory -Force (Join-Path $wla 'bin') | Out-Null
     Copy-Item "$src\build\binaries\wla-z80.exe", "$src\build\binaries\wlalink.exe" (Join-Path $wla 'bin')
     Remove-Item -Recurse -Force $src
