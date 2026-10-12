@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="504" height="300" viewBox="0 0 504 300" fill="none" stroke="#1A1A1A" stroke-width="1.5">
+  <!-- Settings > Controls: the Master System's pad, and the console's PAUSE button below it
+       (the Game Gear's START), a small key under it, drawn like a manual (no logos, no marks). Leader lines end at
+       x=126 (left callouts, right-aligned keycaps end there) and x=378 (right callouts start
+       there). Callout rows, top y of each 22px keycap row: left Control Pad 124 (label) / 146
+       (keys); right 1 at 92, 2 at 128, PAUSE 164. Red dots mark the button each leader points
+       at. Drawn for Cherry. -->
+  <rect x="150" y="70" width="204" height="112" rx="12" fill="#F4EFE3"/>
+  <path d="M252 70C252 52 260 44 270 30" stroke-width="1.2"/>
+  <path d="M188 106h14v12h12v14h-12v12h-14v-12h-12v-14h12z" fill="#E7E0CF"/>
+  <circle cx="195" cy="125" r="4" stroke-width="1.2"/>
+  <circle cx="294" cy="132" r="12" fill="#E7E0CF"/>
+  <circle cx="326" cy="132" r="12" fill="#E7E0CF"/>
+  <rect x="300" y="190" width="34" height="12" rx="4" fill="#E7E0CF"/>
+  <g stroke-width="1">
+    <path d="M182 125 L126 157"/>
+    <path d="M294 120 L378 103"/>
+    <path d="M330 120 L378 139"/>
+    <path d="M332 194 L378 175"/>
+  </g>
+  <g fill="#C8322A" stroke="none">
+    <circle cx="182" cy="125" r="2.6"/>
+    <circle cx="294" cy="120" r="2.6"/>
+    <circle cx="330" cy="120" r="2.6"/>
+    <circle cx="332" cy="194" r="2.6"/>
+  </g>
+</svg>

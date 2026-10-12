@@ -71,15 +71,10 @@ pub struct Vdp {
     /// The H counter latched by TH.
     pub h_latch: u8,
     /// The picture: 0x00RRGGBB, `WIDTH` wide, `height()` lines used.
-    #[cfg_attr(feature = "savestate", serde(skip, default = "blank_fb"))]
+    /// (Kept in save states: a loaded state shows its own picture.)
     pub fb: Vec<u32>,
     /// The active height the last finished frame was drawn at.
     pub frame_height: u16,
-}
-
-#[cfg(feature = "savestate")]
-fn blank_fb() -> Vec<u32> {
-    vec![0; WIDTH * MAX_HEIGHT]
 }
 
 impl Vdp {

@@ -91,7 +91,7 @@ impl Bus {
     }
 
     /// Recomputes the three slots' ROM offsets from FFFD-FFFF.
-    fn remap(&mut self) {
+    pub(crate) fn remap(&mut self) {
         let banks = self.rom.len() / 0x4000;
         for s in 0..3 {
             self.bank_off[s] = (self.map[s + 1] as usize % banks) * 0x4000;

@@ -14,6 +14,11 @@ use bus::Bus;
 use cart::{Cart, System};
 use cpu::z80::Z80;
 
+/// The Z80's clock: the master crystal (53.6931 MHz NTSC, 53.2034 MHz PAL) over 15 (SMS Power!
+/// "Clock Rate").
+pub const CPU_HZ: u32 = 3_579_545;
+pub const CPU_HZ_PAL: u32 = 3_546_893;
+
 /// CPU cycles per frame: 262 or 313 lines of 228.
 pub const CYCLES_PER_FRAME: u32 = 262 * vdp::CYCLES_PER_LINE;
 pub const CYCLES_PER_FRAME_PAL: u32 = 313 * vdp::CYCLES_PER_LINE;
@@ -71,6 +76,11 @@ impl Sms {
         self.frame += 1;
     }
 
+    /// The machine runs at PAL timing (313 lines, 50 Hz).
+    pub fn pal(&self) -> bool {
+        self.bus.vdp.pal
+    }
+
     /// Player `n`'s buttons ([`bus::button`] bits, pressed = 1).
     pub fn set_pad(&mut self, n: usize, buttons: u8) {
         self.bus.pads[n] = buttons;
@@ -107,5 +117,49 @@ impl Sms {
     /// Battery-backed cart RAM, if the program has used it.
     pub fn save_ram(&self) -> Option<&[u8]> {
         self.bus.cart_ram_used.then_some(&self.bus.cart_ram[..])
+    }
+
+    /// Cart RAM changed since the last call (the frontend then writes the battery file).
+    pub fn take_save_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.bus.cart_ram_dirty)
+    }
+
+    /// Puts a battery file's contents in cart RAM (a short file fills the start, a long one is
+    /// cut at 32K). Done at power-on, before the first frame: the cart then counts as having a
+    /// battery save.
+    pub fn load_save_ram(&mut self, data: &[u8]) {
+        let n = data.len().min(self.bus.cart_ram.len());
+        self.bus.cart_ram[..n].copy_from_slice(&data[..n]);
+        self.bus.cart_ram_used |= n > 0;
+        self.bus.cart_ram_dirty = false;
+    }
+}
+
+/// Save states: bincode of the whole machine except the ROM (a state belongs to its cart). The
+/// layout has no version of its own; the frontend's slot header carries one
+/// (cherry-frontend `STATE_VERSION`), raised whenever these structures change.
+#[cfg(feature = "savestate")]
+impl Sms {
+    pub fn save_state(&self) -> Vec<u8> {
+        bincode::serialize(self).expect("the machine serialises")
+    }
+
+    /// Loads a state made by [`Sms::save_state`] for the same cart. The machine is untouched
+    /// when the data does not decode or does not fit this cart (sizes, system).
+    pub fn load_state(&mut self, data: &[u8]) -> Result<(), String> {
+        let mut s: Sms = bincode::deserialize(data).map_err(|e| format!("not a Cherry state: {e}"))?;
+        let b = &s.bus;
+        let v = &b.vdp;
+        let sizes = [b.ram.len(), b.cart_ram.len(), v.vram.len(), v.cram.len(), v.fb.len()];
+        if sizes != [0x2000, 0x8000, 0x4000, 64, vdp::WIDTH * vdp::MAX_HEIGHT] {
+            return Err(format!("a state with the wrong memory sizes {sizes:?}"));
+        }
+        if b.system != self.bus.system {
+            return Err(format!("a {:?} state, this cart runs as {:?}", b.system, self.bus.system));
+        }
+        s.bus.rom = std::mem::take(&mut self.bus.rom);
+        s.bus.remap();
+        *self = s;
+        Ok(())
     }
 }
