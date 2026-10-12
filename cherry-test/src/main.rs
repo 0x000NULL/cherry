@@ -23,6 +23,10 @@ struct Args {
     /// Write the final picture as a PNG.
     #[arg(long)]
     png: Option<PathBuf>,
+    /// The PNGs show the TV picture (the border bands; cherry-ffi's and the window's frame), not
+    /// the VDP's lines. Hashes stay the VDP's.
+    #[arg(long)]
+    screen: bool,
     /// Input script (TOML, see `cherry_test::InputScript`).
     #[arg(long)]
     input: Option<PathBuf>,
@@ -72,7 +76,8 @@ fn run(args: &Args) -> anyhow::Result<bool> {
             if let Some(base) = &args.png {
                 let stem = base.file_stem().unwrap_or_default().to_string_lossy();
                 let path = base.with_file_name(format!("{stem}-{f}.png"));
-                if let Err(e) = cherry_test::write_png(s, &path) {
+                let write = if args.screen { cherry_test::write_screen_png } else { cherry_test::write_png };
+                if let Err(e) = write(s, &path) {
                     shot_err.get_or_insert(e);
                 }
             }
@@ -84,7 +89,11 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     }
     let dt = start.elapsed().as_secs_f64();
     if let Some(p) = &args.png {
-        cherry_test::write_png(&sms, p)?;
+        if args.screen {
+            cherry_test::write_screen_png(&sms, p)?
+        } else {
+            cherry_test::write_png(&sms, p)?
+        };
     }
     if let Some(p) = &args.wav {
         cherry_test::write_wav(p, &sound, 44_100)?;

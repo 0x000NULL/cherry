@@ -117,14 +117,20 @@ impl Console {
         self.sms.set_pause(self.buttons & crate::input::PAUSE != 0);
     }
 
-    /// Take the picture from the VDP.
+    /// Take the picture as a TV shows it (cherry-core `Sms::screen_size`: a Master System's always
+    /// 256 x 224, a 192-line game between bands of the border colour; the apps get the same frame
+    /// through cherry-ffi).
     fn refresh_frame(&mut self) {
-        let (w, h) = self.sms.frame_size();
+        let (w, h) = self.sms.screen_size();
+        let border = self.sms.border();
         self.frame_w = w;
         self.frame_h = h;
         self.frame.clear();
         for y in 0..h {
-            self.frame.extend_from_slice(self.sms.frame_row(y));
+            match self.sms.screen_row(y) {
+                Some(row) => self.frame.extend_from_slice(row),
+                None => self.frame.extend(std::iter::repeat_n(border, w)),
+            }
         }
     }
 
@@ -184,11 +190,14 @@ impl Console {
         (&self.frame, self.frame_w, self.frame_h)
     }
 
-    /// The frontend's picture, 256x192 0RGB: the SMS frame fitted into it (each dot the average
-    /// of the frame's dots it covers), the Game Gear's 160x144 at its own aspect (213x192) between
-    /// black bars.
+    /// The frontend's picture (slot thumbnails, title captures), 256x192 0RGB: the VDP's frame
+    /// without the border bands, fitted into it (each dot the average of the frame's dots it
+    /// covers: a 224-line frame squeezed), the Game Gear's 160x144 at its own aspect (213x192)
+    /// between black bars.
     pub fn picture_0rgb(&self) -> Vec<u32> {
-        picture_of(&self.frame, self.frame_w, self.frame_h, self.is_gg())
+        let (w, h) = self.sms.frame_size();
+        let vdp: Vec<u32> = (0..h).flat_map(|y| self.sms.frame_row(y).iter().copied()).collect();
+        picture_of(&vdp, w, h, self.is_gg())
     }
 
     /// The frontend's picture as BGR555 (slot files).
@@ -447,10 +456,12 @@ pub mod tests {
             c.run_frame();
         }
         let (f, w, h) = c.frame();
-        assert_eq!((w, h), (256, 192));
+        assert_eq!((w, h), (256, 224), "the TV's picture: 192 lines inside the border");
         let paper = f.iter().filter(|&&p| p >> 16 > 0xE0).count();
         assert!(paper > f.len() / 2, "mostly Paper");
-        assert_eq!(c.picture_0rgb(), f, "the SMS frame is the picture");
+        let border = c.sms.border();
+        assert!(f[..16 * 256].iter().chain(&f[208 * 256..]).all(|&p| p == border), "the bands");
+        assert_eq!(c.picture_0rgb(), &f[16 * 256..208 * 256], "the thumbnail is the VDP's 192 lines");
     }
 
     #[test]

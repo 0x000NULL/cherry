@@ -62,7 +62,7 @@ fn destroy(c: *mut FbCore) {
 }
 
 /// The ABI golden: hello.sms through fb_cherry_create, 60 frames, no input; FNV-1a 64 of the
-/// 256 x 192 x 4 framebuffer bytes (review pending: docs/ffi-v1.3.md).
+/// 256 x 224 x 4 framebuffer bytes (review pending: docs/ffi-v1.3.md).
 const GOLDEN: u64 = 0;
 
 #[test]
@@ -75,13 +75,25 @@ fn versions() {
 fn the_golden() {
     let c = create(&rom("hello"));
     frames(c, 60);
-    assert_eq!(size(c), (256, 192));
+    assert_eq!(size(c), (256, 224));
     let pic = picture(c);
     assert!(pic.chunks(4).all(|p| p[3] == 0xFF), "A = 255");
     let fnv = fnv1a(&pic);
     eprintln!("hello.sms @60: FNV-1a 64 {fnv:016x}");
-    // the same picture as golden.toml's reviewed hello @60
-    assert_eq!(format!("{:016x}", cherry_test::frame_hash(machine(unsafe { &*c }))), "ffe83157e1b67e01");
+    if let Some(dir) = std::env::var_os("CHERRY_FFI_DUMP") {
+        let f = std::fs::File::create(std::path::Path::new(&dir).join("ffi-hello-60.png")).unwrap();
+        let mut enc = png::Encoder::new(f, 256, 224);
+        enc.set_color(png::ColorType::Rgba);
+        enc.write_header().unwrap().write_image_data(&pic).unwrap();
+    }
+    // golden.toml's reviewed hello @60, between 16-line bands of the border colour
+    let m = machine(unsafe { &*c });
+    assert_eq!(format!("{:016x}", cherry_test::frame_hash(m)), "ffe83157e1b67e01");
+    let (_, _, vdp) = cherry_test::picture(m);
+    assert_eq!(&pic[16 * 1024..208 * 1024], &vdp[..], "the VDP's 192 lines, 16 down");
+    let b = m.border();
+    let border = [(b >> 16) as u8, (b >> 8) as u8, b as u8, 0xFF];
+    assert!(pic[..16 * 1024].chunks(4).chain(pic[208 * 1024..].chunks(4)).all(|p| p == border), "the bands");
     if GOLDEN != 0 {
         assert_eq!(fnv, GOLDEN);
     }
@@ -92,9 +104,9 @@ fn the_golden() {
 fn info_and_display() {
     let sms = create(&rom("hello"));
     let i = unsafe { fb_cherry_info(sms) };
-    assert_eq!(i, FbInfo { width: 256, height: 192, fps_num: 3_579_545, fps_den: 59_736, sample_rate: 48_000, ports: 2 });
+    assert_eq!(i, FbInfo { width: 256, height: 224, fps_num: 3_579_545, fps_den: 59_736, sample_rate: 48_000, ports: 2 });
     let d = unsafe { fb_cherry_display(sms) };
-    let want = FbDisplay { base_width: 256, base_height: 192, max_width: 256, max_height: 240, tv_par_num: 8, tv_par_den: 7, flags: 1 };
+    let want = FbDisplay { base_width: 256, base_height: 224, max_width: 256, max_height: 224, tv_par_num: 8, tv_par_den: 7, flags: 0 };
     assert_eq!(d, want);
     let gg = create_named(&rom("hello"), "hello.gg");
     assert_eq!(unsafe { fb_cherry_info(gg) }.width, 160);
@@ -175,19 +187,23 @@ fn audio_is_paced_by_the_cpu_clock() {
 }
 
 #[test]
-fn frame_size_follows_the_mode_on_run_frame() {
+fn the_224_line_mode_fills_the_same_frame() {
     let c = create(&rom("hello"));
-    frames(c, 10);
+    frames(c, 60);
     let ptr = unsafe { fb_cherry_framebuffer(c) };
-    assert_eq!(size(c), (256, 192));
+    let banded = picture(c);
     // Mode 4 with M2 (register 0 bit 1) and M1 (register 1 bit 4): the 224-line mode
     let m = machine_mut(unsafe { &mut *c });
     m.bus.vdp.regs[0] |= 0x02;
     m.bus.vdp.regs[1] |= 0x10;
-    assert_eq!(size(c), (256, 192), "only run_frame changes it");
     frames(c, 2);
-    assert_eq!(size(c), (256, 224));
+    assert_eq!(machine(unsafe { &*c }).frame_size(), (256, 224));
+    assert_eq!(size(c), (256, 224), "the same frame size");
     assert_eq!(unsafe { fb_cherry_framebuffer(c) }, ptr, "the pointer never moves");
+    // the VDP's 224 lines from the top: line 0 is the VDP's line 0, no band
+    let (_, _, vdp) = cherry_test::picture(machine(unsafe { &*c }));
+    assert!(picture(c) == vdp, "the VDP's 224 lines");
+    assert!(picture(c) != banded, "no bands");
     destroy(c);
 }
 

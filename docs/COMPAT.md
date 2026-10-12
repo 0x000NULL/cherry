@@ -97,6 +97,16 @@ and 1 held high (sample playback relies on it), the white-noise taps, the GG ste
 GG only; the SMS 2 ignores it) and the sample count. Spectrograms of Sonic (SMS and GG) and
 Phantasy Star show clean harmonic notes, rests and the SEGA jingle.
 
+## The picture (TV view)
+
+The desktop window and cherry-ffi show a Master System frame as a TV does: always 256 x 224, a
+192-line game centred between 16-line bands of the border colour (the backdrop, CRAM 16 + register
+7), a 224-line game (Micro Machines) filling it, the unused 240-line mode cropped to its middle 224
+(decided 2026-10-12; docs/ffi-v1.3.md "The picture"). The bands take the
+backdrop as it stands at the end of the frame: a game that changes it mid-frame shows that colour
+in both. The test hashes (golden.toml, compat.toml, `--dump`) and the slot thumbnails stay on the
+VDP's own lines; `cherry-test --screen` writes the TV picture.
+
 ## YM2413
 
 The FM unit is present on a Japan-region Master System (the cart's name or header, or the Region

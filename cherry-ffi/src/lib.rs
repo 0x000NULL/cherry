@@ -10,9 +10,10 @@
 //! boundary: each body runs under `catch_unwind`, and a panic poisons the core, so every later
 //! call returns `FB_ERR_PANIC` or zero until `fb_cherry_destroy`.
 //!
-//! The frame: a Master System's 256 x 192 (224 or 240 in the extended modes), a Game Gear's
-//! 160 x 144 window, converted here once per frame into a 256 x 240 RGBA buffer whose pointer
-//! never moves, tightly packed at its current size. Sound: the PSG (and the YM2413 on a Japanese
+//! The frame is the picture as a TV shows it (cherry-core `Sms::screen_size`): a Master System's
+//! always 256 x 224 (a 192-line game centred between 16-line bands of the border colour, a
+//! 224-line one filling it), a Game Gear's its 160 x 144 window; converted here once per frame
+//! into a buffer whose pointer never moves. Sound: the PSG (and the YM2413 on a Japanese
 //! Master System) resampled by cherry-core straight to 48 kHz, paced by the CPU clock.
 //!
 //! # Safety
@@ -43,14 +44,12 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const SAMPLE_RATE: u32 = 48_000;
 /// The audio ring keeps at most this many stereo frames (200 ms); older ones are dropped.
 pub const AUDIO_CAP: usize = SAMPLE_RATE as usize / 5;
-/// The largest frame: 256 dots by the 240-line mode.
-pub const MAX_WIDTH: u32 = vdp::WIDTH as u32;
-pub const MAX_HEIGHT: u32 = vdp::MAX_HEIGHT as u32;
-/// The largest picture the core can hand over: 256 x 240 RGBA.
-pub const MAX_FRAME_BYTES: usize = (MAX_WIDTH * MAX_HEIGHT * 4) as usize;
-/// The Master System's base picture and its TV pixel aspect (the dot clock is the master clock
-/// over 10: 8/7, as the desktop frontend shows it).
-pub const SMS_BASE: (u32, u32) = (vdp::WIDTH as u32, 192);
+/// The Master System's picture, every frame (the TV's: the 192-line picture inside the border),
+/// and its TV pixel aspect (the dot clock is the master clock over 10: 8/7, as the desktop shows
+/// it).
+pub const SMS_BASE: (u32, u32) = (vdp::WIDTH as u32, cherry_core::SCREEN_H as u32);
+/// The largest picture the core hands over: 256 x 224 RGBA.
+pub const MAX_FRAME_BYTES: usize = (SMS_BASE.0 * SMS_BASE.1 * 4) as usize;
 pub const SMS_TV_PAR: (u32, u32) = (8, 7);
 /// The Game Gear's LCD window, square pixels.
 pub const GG_BASE: (u32, u32) = (vdp::GG_W as u32, vdp::GG_H as u32);
@@ -144,7 +143,7 @@ pub struct FbCore {
     poisoned: Cell<bool>,
     /// The cart's identity: FNV-1a of the ROM as loaded (copier header dropped, padded).
     cart_id: u64,
-    /// RGBA8888, allocated once at 256 x 240; the frame at `frame` size, tightly packed.
+    /// RGBA8888, allocated once at 256 x 224; the frame at `frame` size, tightly packed.
     rgba: Vec<u8>,
     frame: (u32, u32),
     audio: VecDeque<[i16; 2]>,
@@ -233,12 +232,21 @@ impl FbCore {
     }
 
     fn convert_frame(&mut self) {
-        let (w, h) = self.sms.frame_size();
-        let mut i = 0;
-        for y in 0..h {
-            for &p in self.sms.frame_row(y) {
-                self.rgba[i..i + 4].copy_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, 0xFF]);
-                i += 4;
+        let (w, h) = self.sms.screen_size();
+        let border = self.sms.border();
+        let rgba = |p: u32| [(p >> 16) as u8, (p >> 8) as u8, p as u8, 0xFF];
+        for (y, out) in self.rgba[..w * h * 4].chunks_exact_mut(w * 4).enumerate() {
+            match self.sms.screen_row(y) {
+                Some(row) => {
+                    for (o, &p) in out.as_chunks_mut::<4>().0.iter_mut().zip(row) {
+                        o.copy_from_slice(&rgba(p));
+                    }
+                }
+                None => {
+                    for o in out.as_chunks_mut::<4>().0 {
+                        o.copy_from_slice(&rgba(border));
+                    }
+                }
             }
         }
         self.frame = (w as u32, h as u32);
@@ -421,7 +429,7 @@ pub unsafe extern "C" fn fb_cherry_destroy(core: *mut FbCore) {
     }
 }
 
-/// The base picture (256 x 192, or the Game Gear's 160 x 144), 3579545/59736 fps (about 59.92 Hz),
+/// The picture (256 x 224, or the Game Gear's 160 x 144), 3579545/59736 fps (about 59.92 Hz),
 /// 48 kHz, two ports on a Master System, one on a Game Gear.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fb_cherry_info(core: *const FbCore) -> FbInfo {
@@ -433,8 +441,8 @@ pub unsafe extern "C" fn fb_cherry_info(core: *const FbCore) -> FbInfo {
     }
 }
 
-/// v1.1. Constant: a Master System is base 256 x 192, max 256 x 240, TV pixel aspect 8/7,
-/// variable size (the 224- and 240-line modes); a Game Gear is 160 x 144, square, fixed.
+/// v1.1. Constant: a Master System is 256 x 224 (base and max: every frame), TV pixel aspect
+/// 8/7; a Game Gear is 160 x 144, square. Both fixed size.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fb_cherry_display(core: *const FbCore) -> FbDisplay {
     unsafe {
@@ -453,19 +461,19 @@ pub unsafe extern "C" fn fb_cherry_display(core: *const FbCore) -> FbDisplay {
                 FbDisplay {
                     base_width: SMS_BASE.0,
                     base_height: SMS_BASE.1,
-                    max_width: MAX_WIDTH,
-                    max_height: MAX_HEIGHT,
+                    max_width: SMS_BASE.0,
+                    max_height: SMS_BASE.1,
                     tv_par_num: SMS_TV_PAR.0,
                     tv_par_den: SMS_TV_PAR.1,
-                    flags: FbDisplayFlags::DisplayVariableSize as u32,
+                    flags: 0,
                 }
             }
         })
     }
 }
 
-/// v1.1. The frame `fb_cherry_framebuffer` holds now: 256 x 192, 224 or 240 (Master System), or
-/// 160 x 144 (Game Gear). A NULL or poisoned core writes 0 x 0. NULL pointers are skipped.
+/// v1.1. The frame `fb_cherry_framebuffer` holds: always 256 x 224 (Master System) or 160 x 144
+/// (Game Gear). A NULL or poisoned core writes 0 x 0. NULL pointers are skipped.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fb_cherry_frame_size(core: *const FbCore, width: *mut u32, height: *mut u32) {
     let (w, h) = unsafe { with_ref(core, (0, 0), |c| c.frame) };
@@ -501,7 +509,7 @@ pub unsafe extern "C" fn fb_cherry_run_frame(core: *mut FbCore) -> FbStatus {
 }
 
 /// The frame, RGBA8888, `frame_size` pixels, row stride width * 4. The pointer is the same for
-/// the core's lifetime (a 256 x 240 buffer).
+/// the core's lifetime (a 256 x 224 buffer).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fb_cherry_framebuffer(core: *const FbCore) -> *const u8 {
     unsafe { with_ref(core, std::ptr::null(), |c| c.rgba.as_ptr()) }

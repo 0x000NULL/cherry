@@ -24,6 +24,9 @@ pub const CPU_HZ_PAL: u32 = 3_546_893;
 pub const CYCLES_PER_FRAME: u32 = 262 * vdp::CYCLES_PER_LINE;
 pub const CYCLES_PER_FRAME_PAL: u32 = 313 * vdp::CYCLES_PER_LINE;
 
+/// The height of a Master System's TV picture ([`Sms::screen_size`]).
+pub const SCREEN_H: usize = 224;
+
 /// The layout of [`Sms::save_state`]'s bytes, which carry no version of their own: the frontend's
 /// slot header and cherry-ffi's state header record this number. Raise it whenever the machine's
 /// serialized structures change, so older states are refused, not misread.
@@ -120,6 +123,35 @@ impl Sms {
         }
     }
 
+    /// The picture as a TV shows it, the frame the apps and the desktop window draw: a Master
+    /// System's is always 256 x [`SCREEN_H`] (224), a Game Gear's its 160 x 144 window. On a TV
+    /// the Master System's 192-line picture sits inside the border, and the 224-line mode uses
+    /// more of the same screen: so a 192-line frame is centred, 16 border lines above and below,
+    /// a 224-line frame fills it, and a 240-line frame (no NTSC title uses it) shows its middle
+    /// 224 lines. Every line keeps its height.
+    pub fn screen_size(&self) -> (usize, usize) {
+        if self.bus.system == System::Gg { (vdp::GG_W, vdp::GG_H) } else { (vdp::WIDTH, SCREEN_H) }
+    }
+
+    /// Row `y` of [`Sms::screen_size`]'s picture: the VDP's line, or `None` on a border line,
+    /// which shows [`Sms::border`].
+    pub fn screen_row(&self, y: usize) -> Option<&[u32]> {
+        let (_, h) = self.frame_size();
+        if self.bus.system == System::Gg {
+            return Some(self.frame_row(y));
+        }
+        // the frame's first line on the screen: 16 for 192 lines, 0 for 224, -8 for 240
+        let top = (SCREEN_H as isize - h as isize) / 2;
+        let line = y as isize - top;
+        (0..h as isize).contains(&line).then(|| self.frame_row(line as usize))
+    }
+
+    /// The border's colour (the backdrop: CRAM entry 16 + register 7's low nibble), 0x00RRGGBB, as
+    /// it stands at the end of the frame.
+    pub fn border(&self) -> u32 {
+        self.bus.vdp.color(16 + (self.bus.vdp.regs[7] & 0x0F) as usize)
+    }
+
     /// The sound made since the last call (stereo, at [`Sms::set_audio_rate`]'s rate, 44.1 kHz
     /// by default), appended to `out`.
     pub fn drain_audio(&mut self, out: &mut Vec<[i16; 2]>) {
@@ -178,5 +210,39 @@ impl Sms {
         s.bus.remap();
         *self = s;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sms(system: &str) -> Sms {
+        Sms::new(&Cart::load(&[0u8; 0x8000], Some(system)).unwrap(), false)
+    }
+
+    #[test]
+    fn the_screen_centres_the_frame_in_the_border() {
+        let mut s = sms("sms");
+        assert_eq!(s.screen_size(), (256, 224));
+        // 192 lines: 16 border lines, the frame, 16 more
+        assert!(s.screen_row(15).is_none() && s.screen_row(208).is_none());
+        assert_eq!(s.screen_row(16).unwrap().as_ptr(), s.frame_row(0).as_ptr());
+        assert_eq!(s.screen_row(207).unwrap().as_ptr(), s.frame_row(191).as_ptr());
+        // 224 lines fill it; 240 show the middle 224
+        s.bus.vdp.frame_height = 224;
+        assert_eq!(s.screen_row(0).unwrap().as_ptr(), s.frame_row(0).as_ptr());
+        assert_eq!(s.screen_row(223).unwrap().as_ptr(), s.frame_row(223).as_ptr());
+        s.bus.vdp.frame_height = 240;
+        assert_eq!(s.screen_row(0).unwrap().as_ptr(), s.frame_row(8).as_ptr());
+        assert_eq!(s.screen_row(223).unwrap().as_ptr(), s.frame_row(231).as_ptr());
+        // the border is the backdrop: CRAM 16 + register 7
+        s.bus.vdp.cram[16 + 3] = 0x30; // SMS: 00BBGGRR, blue at full
+        s.bus.vdp.regs[7] = 0x03;
+        assert_eq!(s.border(), 0x0000FF);
+        // a Game Gear's screen is its window
+        let g = sms("gg");
+        assert_eq!(g.screen_size(), (160, 144));
+        assert_eq!(g.screen_row(0).unwrap().as_ptr(), g.frame_row(0).as_ptr());
     }
 }

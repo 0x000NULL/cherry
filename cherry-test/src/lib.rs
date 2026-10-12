@@ -122,9 +122,32 @@ pub fn frame_hash(sms: &Sms) -> u64 {
     xxhash_rust::xxh3::xxh3_64(&buf)
 }
 
+/// The picture as a TV shows it (`Sms::screen_size`: a Master System's 256 x 224 with the border
+/// bands; what cherry-ffi and the desktop window show), as RGBA.
+pub fn screen_picture(sms: &Sms) -> (u32, u32, Vec<u8>) {
+    let (w, h) = sms.screen_size();
+    let b = sms.border();
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        match sms.screen_row(y) {
+            Some(row) => row.iter().for_each(|&p| rgba.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, 0xFF])),
+            None => (0..w).for_each(|_| rgba.extend_from_slice(&[(b >> 16) as u8, (b >> 8) as u8, b as u8, 0xFF])),
+        }
+    }
+    (w as u32, h as u32, rgba)
+}
+
 /// Writes the picture as a PNG.
 pub fn write_png(sms: &Sms, path: &Path) -> anyhow::Result<()> {
-    let (w, h, rgba) = picture(sms);
+    write_rgba_png(picture(sms), path)
+}
+
+/// Writes the TV picture ([`screen_picture`]) as a PNG.
+pub fn write_screen_png(sms: &Sms, path: &Path) -> anyhow::Result<()> {
+    write_rgba_png(screen_picture(sms), path)
+}
+
+fn write_rgba_png((w, h, rgba): (u32, u32, Vec<u8>), path: &Path) -> anyhow::Result<()> {
     let f = std::fs::File::create(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
     let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w, h);
     enc.set_color(png::ColorType::Rgba);
