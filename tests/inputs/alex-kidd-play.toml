@@ -1,0 +1,26 @@
+# Alex Kidd in Miracle World: button 1 at the title (PUSH START BUTTON), then walk right with a
+# jump (button 2) every second and a punch (button 1) between: the game plays.
+
+[[step]]
+at = 500
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 700
+buttons = ["RIGHT"]
+frames = 600
+
+[[step]]
+at = 720
+buttons = ["B2"]
+frames = 20
+every = 60
+until = 1300
+
+[[step]]
+at = 750
+buttons = ["B1"]
+frames = 5
+every = 60
+until = 1300

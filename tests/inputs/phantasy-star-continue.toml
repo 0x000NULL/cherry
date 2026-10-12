@@ -1,0 +1,22 @@
+# Phantasy Star after a power cycle with the battery RAM of phantasy-star-save.toml: CONTINUE,
+# YES (continue, not delete), game 1. By frame 1300 Alis is in Camineet where she saved.
+
+[[step]]
+at = 200
+buttons = ["DOWN"]
+frames = 5
+
+[[step]]
+at = 230
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 620
+buttons = ["B2"]
+frames = 5
+
+[[step]]
+at = 920
+buttons = ["B2"]
+frames = 5

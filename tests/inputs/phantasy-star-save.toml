@@ -1,0 +1,71 @@
+# Phantasy Star (USA, Europe) (Rev A): START, through the opening, open the field menu in
+# Camineet, SAVE (button 2 confirms), slot 1, YES, name "A", END. By frame 4200 the game is saved
+# and the menu is back. Used by compat.rs (the M3 save / power cycle / Continue check).
+
+[[step]]
+at = 200
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 300
+buttons = ["B1"]
+frames = 5
+every = 60
+until = 1880
+
+[[step]]
+at = 1950
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 2100
+buttons = ["DOWN"]
+frames = 5
+every = 20
+until = 2180
+
+[[step]]
+at = 2200
+buttons = ["B2"]
+frames = 5
+
+[[step]]
+at = 2520
+buttons = ["B2"]
+frames = 5
+
+[[step]]
+at = 2820
+buttons = ["B2"]
+frames = 5
+
+[[step]]
+at = 3220
+buttons = ["B2"]
+frames = 5
+
+[[step]]
+at = 3620
+buttons = ["B2"]
+frames = 5
+
+[[step]]
+at = 3660
+buttons = ["DOWN"]
+frames = 5
+every = 20
+until = 3720
+
+[[step]]
+at = 3780
+buttons = ["RIGHT"]
+frames = 5
+every = 20
+until = 3820
+
+[[step]]
+at = 3840
+buttons = ["B2"]
+frames = 5

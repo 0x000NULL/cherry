@@ -32,6 +32,13 @@ struct Args {
     /// Expected frame hash (16 hex digits); a mismatch exits 1.
     #[arg(long)]
     expect: Option<String>,
+    /// Battery RAM to power on with (a raw .sav).
+    #[arg(long)]
+    save_in: Option<PathBuf>,
+    /// Write the battery RAM after the run (a raw 32 KB .sav), if the game used it. Never beside
+    /// a cart in CHERRY_ROMS.
+    #[arg(long)]
+    save_out: Option<PathBuf>,
 }
 
 fn run(args: &Args) -> anyhow::Result<bool> {
@@ -47,6 +54,9 @@ fn run(args: &Args) -> anyhow::Result<bool> {
         return Ok(true);
     }
     let mut sms = cherry_core::Sms::new(&cart, false);
+    if let Some(p) = &args.save_in {
+        sms.load_save_ram(&std::fs::read(p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?);
+    }
     let script = match &args.input {
         Some(p) => cherry_test::InputScript::load(p)?,
         None => cherry_test::InputScript::default(),
@@ -71,6 +81,12 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     let dt = start.elapsed().as_secs_f64();
     if let Some(p) = &args.png {
         cherry_test::write_png(&sms, p)?;
+    }
+    if let Some(p) = &args.save_out {
+        match sms.save_ram() {
+            Some(ram) => std::fs::write(p, ram).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?,
+            None => println!("no battery RAM used: {} not written", p.display()),
+        }
     }
     let hash = format!("{:016x}", cherry_test::frame_hash(&sms));
     println!("frames={} hash={hash} pc={:04x} ({:.1} fps)", args.frames, sms.cpu.pc, args.frames as f64 / dt.max(1e-9));

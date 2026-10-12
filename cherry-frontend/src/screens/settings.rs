@@ -1762,10 +1762,10 @@ mod tests {
         assert_eq!(scr.update(&act(Action::Confirm), &mut ctx), SettingsOutcome::None, "nothing to open yet");
         ctx.settings.library_folders.push(PathBuf::from("C:\\Games"));
         assert_eq!(scr.update(&act(Action::Confirm), &mut ctx), SettingsOutcome::OpenFolder(PathBuf::from("C:\\Games")));
-        scr.set_game_dir(Some(PathBuf::from("D:\\Roms\\PS1")));
+        scr.set_game_dir(Some(PathBuf::from("D:\\Roms\\sms")));
         assert_eq!(
             scr.update(&act(Action::Confirm), &mut ctx),
-            SettingsOutcome::OpenFolder(PathBuf::from("D:\\Roms\\PS1")),
+            SettingsOutcome::OpenFolder(PathBuf::from("D:\\Roms\\sms")),
             "the current game wins"
         );
     }
@@ -1796,7 +1796,7 @@ mod tests {
     fn sample(fx: &mut Fix) {
         fx.s.picture = PictureSize::Fixed(4);
         fx.s.volume = 8;
-        fx.s.library_folders = vec![PathBuf::from("C:\\Users\\ethan\\roms\\psx"), PathBuf::from("D:\\Emulation\\PS1")];
+        fx.s.library_folders = vec![PathBuf::from("C:\\Users\\ethan\\roms\\sms"), PathBuf::from("D:\\Emulation\\gg")];
         fx.s.audio_device = Some("Speakers (Realtek Audio)".into());
         fx.devices = vec!["Speakers (Realtek Audio)".into(), "Headphones (USB)".into(), "Monitor (HDMI)".into()];
     }
@@ -1826,7 +1826,7 @@ mod tests {
             } else if spread == 0 {
                 scr.focus[0] = items.iter().position(|i| *i == Item::Fit).unwrap();
             }
-            scr.set_game_dir(Some(PathBuf::from("C:\\Users\\ethan\\roms\\psx")));
+            scr.set_game_dir(Some(PathBuf::from("C:\\Users\\ethan\\roms\\sms")));
             scr.render(&mut cv, &fx.ctx());
             scr.render(&mut cv, &fx.ctx());
             assert!(!scr.hits.is_empty(), "{name} registers hit targets");
