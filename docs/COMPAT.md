@@ -4,7 +4,9 @@ Every test and title checked, with its result. Each failure states its cause. Go
 `tests/golden.toml` (test ROMs) and `tests/compat.toml` (titles, with xxh3 frame checkpoints); a
 golden is pinned only after its PNG has been reviewed.
 
-**Summary (2026-10-12, M0):** the Z80 passes every SingleStepTests case and both exercisers.
+**Summary (2026-10-12, M2 in progress):** the Z80 passes every SingleStepTests case and both
+exercisers. FluBBa's SMS VDP Test: 52 of 55 checks pass; the three left are cycle-exact H count
+measurements of the IRQs and the INT flag (below).
 All eight exit titles load (sha1, header, system) and run; Mode 4 already draws most of them
 (not yet checked against anything: the VDP is M2). Micro Machines needs the Codemasters mapper
 (M5) and shows a blank screen.
@@ -37,6 +39,32 @@ leftovers gets a note here.
 
 The SMS boots on the 315-5246 (SMS 2) VDP: extended heights on, no 315-5124 quirks. The
 315-5124 (`Chip::Sms1`) is modelled for Japanese/Mark III use (a settings choice from M3).
+
+## SMS VDP Test (FluBBa, v1.31)
+
+`cherry-test/tests/vdp_test.rs` runs its "SMS VDP Test" (scripted: B1 at the menu, then a button
+per page) and reads each check's result byte from RAM (C900h + n - 1). 52 / 55 pass.
+
+| Page | Result |
+|---|---|
+| data (1-19) | 19 / 19 |
+| misc (21-36) | 13 / 16 |
+| sprites (41-60) | 20 / 20 |
+
+Known failures (the test's `KNOWN_FAILING`, which may only shrink):
+
+| # | Check | Cause |
+|---|---|---|
+| 32 | Frame IRQ HCount | expects H count 82h / 84h latched right after the frame IRQ's HALT wake-up; Cherry is off by a count. The IRQ is raised at F3h and the Z80 takes it at an instruction boundary; where within the last T-state /INT is sampled, and where within an I/O cycle the port write latches TH, are not modelled to the cycle |
+| 34 | Line IRQ HCount | the same measurement for a line IRQ |
+| 35 | VINT flag HCount | reads the status register at H count F4h (flag clear) and F5h (set); the read's sampling point within the IN cycle decides it |
+
+These are M7 ("exact VDP timing"). What is modelled (FluBBa's readme and tables): the H counter
+sequence (00h-93h, E9h-FFh, three counts per four CPU cycles), the V counter stepping at F4h, both
+IRQs raised at F3h, the INT and OVR flags set at F5h, COL at the colliding pixel (X 83h at H count
+47h), the H counter latched on a TH rising edge only, sprites evaluated for each line as it begins
+(collisions also in the borders, overflow also with the display off, overflow never in the
+borders).
 
 ## Own test ROMs
 

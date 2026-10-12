@@ -9,7 +9,7 @@
 use crate::cart::{Cart, Region, System};
 use crate::cpu::z80::Z80Bus;
 use crate::psg::Psg;
-use crate::vdp::{CYCLES_PER_LINE, Chip, Vdp};
+use crate::vdp::{CYCLES_PER_LINE, Chip, FLAG_CYCLE, IRQ_CYCLE, Vdp};
 
 /// Pad buttons, as bits of [`Bus::pads`] (pressed = 1).
 pub mod button {
@@ -172,10 +172,18 @@ impl Bus {
         (if self.start { 0 } else { 0x80 }) | if self.region == Region::Export { 0x40 } else { 0 }
     }
 
+    /// The TH pins' levels for an I/O control value: an input pin is pulled high, an output pin
+    /// is at its level.
+    fn th_levels(c: u8) -> (bool, bool) {
+        (c & 0x02 != 0 || c & 0x20 != 0, c & 0x08 != 0 || c & 0x80 != 0)
+    }
+
     fn write_io_ctrl(&mut self, v: u8) {
-        // A TH level change latches the H counter (the light gun's mechanism).
-        let th = |c: u8| (c & 0xA0, c & 0x0A);
-        if th(v) != th(self.io_ctrl) {
+        // TH rising on either port latches the H counter (the light gun's mechanism; FluBBa's
+        // test: 0 -> 1 latches, 1 -> 0 does not).
+        let (a0, b0) = Self::th_levels(self.io_ctrl);
+        let (a1, b1) = Self::th_levels(v);
+        if (!a0 && a1) || (!b0 && b1) {
             self.vdp.h_latch = Vdp::h_counter_at(self.line_cycle);
         }
         self.io_ctrl = v;
@@ -240,12 +248,24 @@ impl Z80Bus for Bus {
     #[inline(always)]
     fn tick(&mut self, t: u32) {
         self.cycles += t as u64;
+        let before = self.line_cycle;
         self.line_cycle += t;
+        if before < IRQ_CYCLE && self.line_cycle >= IRQ_CYCLE {
+            self.vdp.irq_point();
+        }
         if self.line_cycle >= CYCLES_PER_LINE {
             self.line_cycle -= CYCLES_PER_LINE;
             if self.vdp.end_line() {
                 self.frame_done = true;
             }
+            if self.line_cycle >= FLAG_CYCLE {
+                self.vdp.flag_point();
+            }
+        } else if before < FLAG_CYCLE && self.line_cycle >= FLAG_CYCLE {
+            self.vdp.flag_point();
+        }
+        if self.line_cycle >= self.vdp.col_cycle {
+            self.vdp.collision_point();
         }
     }
 }

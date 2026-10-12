@@ -7,6 +7,8 @@
 #   1.3 GB unpacked; cached between runs by the pin).
 # - zexdoc.com and zexall.com (Frank D. Cringle, GPL-2.0) from agn453/ZEXALL at a pinned commit,
 #   SHA-256 checked, into <tests dir>/zex.
+# - FluBBa's SMS VDP Test v1.31 (no licence stated; fetched from its author's host on SMS Power!,
+#   never redistributed), SHA-256 checked, into <tests dir>/flubba/VDPTEST.sms.
 set -eu
 DIR="$1"
 mkdir -p "$DIR"
@@ -37,3 +39,19 @@ for pair in "zexdoc.com 34923a7ed82285d3038b2d54bd64899e12173eebb61f9d07b4fc72e7
         echo "$1: $ZEX_COMMIT"
     fi
 done
+
+VDPTEST_URL=https://www.smspower.org/uploads/Homebrew/SMSVDPTest-SMS-1.31.zip
+VDPTEST_SHA=6b8f113e54c084d542ae2f87951451724b4dfa85eae95f3b9a5121e6b1bd1179
+if [ -f "$DIR/flubba/.pin" ] && [ "$(cat "$DIR/flubba/.pin")" = "$VDPTEST_SHA" ]; then
+    echo "SMS VDP Test: cached"
+else
+    tmp="$(mktemp -d)"
+    curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$tmp/vdptest.zip" "$VDPTEST_URL"
+    echo "$VDPTEST_SHA  $tmp/vdptest.zip" | sha256sum -c --quiet - || { echo "SMS VDP Test: checksum mismatch" >&2; exit 1; }
+    rm -rf "$DIR/flubba"
+    mkdir -p "$DIR/flubba"
+    unzip -q -j "$tmp/vdptest.zip" VDPTEST.sms -d "$DIR/flubba"
+    rm -rf "$tmp"
+    echo "$VDPTEST_SHA" > "$DIR/flubba/.pin"
+    echo "SMS VDP Test: 1.31"
+fi

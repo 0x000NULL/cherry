@@ -6,6 +6,8 @@
   - SingleStepTests/z80 (MIT) at scripts/sst-pin.txt -> $CHERRY_TESTS_DIR/z80 (1.3 GB unpacked)
   - zexdoc.com / zexall.com (Frank D. Cringle, GPL-2.0) from agn453/ZEXALL at a pinned commit,
     SHA-256 checked -> $CHERRY_TESTS_DIR/zex
+  - FluBBa's SMS VDP Test v1.31 (no licence stated; fetched from its author's host on SMS Power!,
+    never redistributed), SHA-256 checked -> $CHERRY_TESTS_DIR/flubba/VDPTEST.sms
 
 .PARAMETER TestsDir
   Defaults to $env:CHERRY_TESTS_DIR, else <repo>/tools/tests.
@@ -53,6 +55,27 @@ foreach ($name in $zex.Keys) {
     $got = (Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($got -ne $zex[$name]) { Remove-Item $p; throw "${name}: checksum mismatch ($got)" }
     Write-Host "${name}: $zexCommit"
+}
+
+$vdpUrl = 'https://www.smspower.org/uploads/Homebrew/SMSVDPTest-SMS-1.31.zip'
+$vdpSha = '6b8f113e54c084d542ae2f87951451724b4dfa85eae95f3b9a5121e6b1bd1179'
+$vdpDir = Join-Path $TestsDir 'flubba'
+$vdpPin = Join-Path $vdpDir '.pin'
+if ((Test-Path $vdpPin) -and ((Get-Content $vdpPin -TotalCount 1).Trim() -eq $vdpSha)) {
+    Write-Host 'SMS VDP Test: cached'
+} else {
+    $zip = Join-Path ([System.IO.Path]::GetTempPath()) "cherry-vdptest-$PID.zip"
+    Invoke-WebRequest -Uri $vdpUrl -OutFile $zip -UseBasicParsing -UserAgent 'Mozilla/5.0'
+    $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($got -ne $vdpSha) { Remove-Item $zip; throw "SMS VDP Test: checksum mismatch ($got)" }
+    if (Test-Path $vdpDir) { Remove-Item -Recurse -Force $vdpDir }
+    $x = Join-Path ([System.IO.Path]::GetTempPath()) "cherry-vdptest-$PID"
+    Expand-Archive -Path $zip -DestinationPath $x
+    New-Item -ItemType Directory -Force $vdpDir | Out-Null
+    Copy-Item (Join-Path $x 'VDPTEST.sms') $vdpDir
+    Remove-Item -Recurse -Force $x, $zip
+    Set-Content -Path $vdpPin -Value $vdpSha -NoNewline
+    Write-Host 'SMS VDP Test: 1.31'
 }
 
 Write-Host ""

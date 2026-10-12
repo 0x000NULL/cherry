@@ -26,6 +26,12 @@ pub const WIDTH: usize = 256;
 pub const MAX_HEIGHT: usize = 240;
 /// CPU cycles per line: 342 dots at 2/3 of a cycle each.
 pub const CYCLES_PER_LINE: u32 = 228;
+/// Where in Cherry's line (cycle 0 = the V counter's step, H count F4h) the IRQs are raised
+/// (F3h) and the INT flag is set (F5h).
+pub const IRQ_CYCLE: u32 = 226;
+pub const FLAG_CYCLE: u32 = 1;
+/// The H counter's table position at the V counter's step (H count F4h).
+const H_AT_LINE_START: u32 = 212;
 /// The Game Gear's window into the 256x192 picture.
 pub const GG_X: usize = 48;
 pub const GG_Y: usize = 24;
@@ -48,7 +54,15 @@ pub struct Vdp {
     gg_cram_latch: u8,
     /// INT (bit 7), OVR (6), COL (5).
     status: u8,
+    /// The frame and line interrupt outputs (pending until the control port is read).
+    frame_irq: bool,
     line_irq: bool,
+    /// The frame interrupt came at this line's end: the INT flag follows at H count F5h.
+    frame_flag_due: bool,
+    /// This line's sprites overflowed: OVR is set at H count F5h.
+    ovr_due: bool,
+    /// The line cycle at which this line's first sprite collision sets COL (u32::MAX: none).
+    pub col_cycle: u32,
     line_counter: u8,
     /// The line being generated, 0 .. lines per frame.
     pub line: u16,
@@ -82,7 +96,11 @@ impl Vdp {
             read_buf: 0,
             gg_cram_latch: 0,
             status: 0,
+            frame_irq: false,
             line_irq: false,
+            frame_flag_due: false,
+            ovr_due: false,
+            col_cycle: u32::MAX,
             line_counter: 0xFF,
             line: 0,
             vscroll: 0,
@@ -130,16 +148,19 @@ impl Vdp {
         v as u8
     }
 
-    /// The H counter's upper eight bits at CPU cycle `c` of the line (dots at 3/2 per cycle;
-    /// 00-93h, then E9h-FFh).
+    /// The H counter's upper eight bits at CPU cycle `c` of Cherry's line (0-227), whose start is
+    /// where the V counter steps. The counter runs 00h-93h then E9h-FFh, three counts every four
+    /// cycles (342 dots a line); the V counter steps at F4h (FluBBa's SMS VDP Test readme and its
+    /// HCounterValues table, measured on an SMS).
     pub fn h_counter_at(c: u32) -> u8 {
-        let h = (c * 3 / 2 / 2) as u8;
-        if h > 0x93 { h.wrapping_add(0xE9 - 0x94) } else { h }
+        let c = (c + H_AT_LINE_START) % CYCLES_PER_LINE;
+        let v = (3 * c + 2) / 4;
+        (if v > 0x93 { v + (0xE9 - 0x94) } else { v }) as u8
     }
 
     /// The VDP's IRQ output.
     pub fn irq(&self) -> bool {
-        (self.status & 0x80 != 0 && self.regs[1] & 0x20 != 0) || (self.line_irq && self.regs[0] & 0x10 != 0)
+        (self.frame_irq && self.regs[1] & 0x20 != 0) || (self.line_irq && self.regs[0] & 0x10 != 0)
     }
 
     // --- ports ----------------------------------------------------------------------------------
@@ -171,6 +192,7 @@ impl Vdp {
     pub fn read_status(&mut self) -> u8 {
         let s = self.status | 0x1F;
         self.status = 0;
+        self.frame_irq = false;
         self.line_irq = false;
         self.latch_second = false;
         s
@@ -207,19 +229,17 @@ impl Vdp {
 
     // --- timing ---------------------------------------------------------------------------------
 
-    /// The end of the current line: draw it if active, run the line counter, raise the frame
-    /// interrupt, and step to the next line. Returns true when that ends the frame.
-    pub fn end_line(&mut self) -> bool {
+    /// H count F3h, two cycles before the V counter steps into the next line: the line counter
+    /// runs for that line (decremented entering lines 0..=height, reloaded entering the others;
+    /// an underflow raises the line interrupt, so a handler reads the V counter of the line it
+    /// fired for), and entering line height + 1 (C1h at 192 lines) raises the frame interrupt
+    /// (FluBBa's readme: both IRQs at F3h; its tests: a line IRQ for row N reads V count N, the
+    /// frame IRQ reads C1h).
+    pub fn irq_point(&mut self) {
         let h = self.height();
         let l = self.line;
-        if l == 0 {
-            self.vscroll = self.regs[9];
-        }
-        if l < h {
-            self.render_line(l as usize);
-        }
-        // The counter is decremented on lines 0..=height and reloaded on the others.
-        if l <= h {
+        let next = if l + 1 >= self.lines_per_frame() { 0 } else { l + 1 };
+        if next <= h {
             let (c, under) = self.line_counter.overflowing_sub(1);
             self.line_counter = c;
             if under {
@@ -229,17 +249,138 @@ impl Vdp {
         } else {
             self.line_counter = self.regs[10];
         }
-        // The frame interrupt comes at the start of line height + 1 (C1h for 192 lines).
         if l == h {
-            self.status |= 0x80;
+            self.frame_irq = true;
+            self.frame_flag_due = true;
             self.frame_height = h;
         }
+    }
+
+    /// H count F5h, a cycle into the new line: the INT and OVR status flags (FluBBa's readme).
+    pub fn flag_point(&mut self) {
+        if self.ovr_due {
+            self.ovr_due = false;
+            self.status |= 0x40;
+        }
+        if self.frame_flag_due {
+            self.frame_flag_due = false;
+            self.status |= 0x80;
+            self.frame_irq = true;
+        }
+    }
+
+    /// The collision pixel's moment arrived: COL is set (at the pixel it occurs; FluBBa's test
+    /// measures X 83h at H count 47h).
+    pub fn collision_point(&mut self) {
+        self.col_cycle = u32::MAX;
+        self.status |= 0x20;
+    }
+
+    /// H count F4h: the V counter steps into the next line, which is drawn now (the X scroll and
+    /// the sprites were latched just before, at F3h). Returns true on entering the first line
+    /// after the active display: the picture is complete (`run_frame` stops there).
+    pub fn end_line(&mut self) -> bool {
         self.line += 1;
         if self.line >= self.lines_per_frame() {
             self.line = 0;
-            return true;
+            self.vscroll = self.regs[9];
         }
-        false
+        self.begin_line();
+        self.line == self.height()
+    }
+
+    fn begin_line(&mut self) {
+        let h = self.height();
+        let l = self.line;
+        self.col_cycle = u32::MAX;
+        let mut spr = [0u8; WIDTH];
+        let display = self.regs[1] & 0x40 != 0 && self.mode4();
+        if l < h {
+            // Overflow counts with the display off too; collisions need it on.
+            let (ovr, col) = self.eval_sprites(l as u8, &mut spr, true);
+            self.ovr_due |= ovr;
+            if display {
+                self.set_collision(col);
+            }
+            self.render_line(l as usize, &spr);
+        } else if display {
+            // Sprites wrapped into the borders still collide (but never overflow).
+            let (_, col) = self.eval_sprites(self.v_counter(), &mut spr, false);
+            self.set_collision(col);
+        }
+    }
+
+    fn set_collision(&mut self, x: Option<usize>) {
+        if let Some(x) = x {
+            // Pixels run from H count 00h at cycle 16, two dots a count, 2/3 of a cycle a dot,
+            // seen 6 counts later.
+            self.col_cycle = 16 + ((x as u32 / 2 + 6) * 4) / 3;
+        }
+    }
+
+    /// The sprites on line `y`: the first eight in the table (first-listed on top) drawn into
+    /// `spr` as sprite colours (16-31, 0 = none). Returns (overflow, the first collision's x).
+    fn eval_sprites(&self, y: u8, spr: &mut [u8; WIDTH], active: bool) -> (bool, Option<usize>) {
+        let h = self.height();
+        let tall = self.regs[1] & 0x02 != 0;
+        let zoom = self.regs[1] & 0x01 != 0;
+        let sh = if tall { 16 } else { 8 } * if zoom { 2 } else { 1 };
+        let sat = ((self.regs[5] as usize) & 0x7E) << 7;
+        let mut shown = 0;
+        let mut overflow = false;
+        let mut col: Option<usize> = None;
+        for i in 0..64 {
+            let sy = self.vram[sat + i];
+            if h == 192 && sy == 0xD0 {
+                break;
+            }
+            let dy = y.wrapping_sub(sy.wrapping_add(1)) as usize;
+            if dy >= sh {
+                continue;
+            }
+            if shown == 8 {
+                overflow = active;
+                break;
+            }
+            let hzoom = zoom && (self.chip != Chip::Sms1 || shown < 4);
+            shown += 1;
+            let mut sx = self.vram[sat + 0x80 + i * 2] as i32;
+            if self.regs[0] & 0x08 != 0 {
+                sx -= 8;
+            }
+            let mut n = self.vram[sat + 0x81 + i * 2] as usize;
+            if self.regs[6] & 0x04 != 0 {
+                n |= 0x100;
+            }
+            let line = if zoom { dy / 2 } else { dy };
+            if tall {
+                n &= !1;
+            }
+            let a = (n * 32 + line * 4) & 0x3FFF;
+            let planes = [self.vram[a], self.vram[(a + 1) & 0x3FFF], self.vram[(a + 2) & 0x3FFF], self.vram[(a + 3) & 0x3FFF]];
+            let w = if hzoom { 16 } else { 8 };
+            for px in 0..w {
+                let x = sx + px;
+                if !(0..WIDTH as i32).contains(&x) {
+                    continue;
+                }
+                let bit = 7 - if hzoom { px / 2 } else { px } as u32;
+                let c = ((planes[0] >> bit) & 1)
+                    | ((planes[1] >> bit) & 1) << 1
+                    | ((planes[2] >> bit) & 1) << 2
+                    | ((planes[3] >> bit) & 1) << 3;
+                if c == 0 {
+                    continue;
+                }
+                let x = x as usize;
+                if spr[x] != 0 {
+                    col = Some(col.map_or(x, |c| c.min(x)));
+                } else {
+                    spr[x] = 16 + c;
+                }
+            }
+        }
+        (overflow, col)
     }
 
     // --- rendering ------------------------------------------------------------------------------
@@ -262,7 +403,7 @@ impl Vdp {
         }
     }
 
-    fn render_line(&mut self, y: usize) {
+    fn render_line(&mut self, y: usize, spr: &[u8; WIDTH]) {
         let backdrop = self.color(16 + (self.regs[7] & 0x0F) as usize);
         let row = &mut [0u32; WIDTH];
         if self.regs[1] & 0x40 == 0 || !self.mode4() {
@@ -301,64 +442,6 @@ impl Vdp {
                 | ((self.vram[a + 3] >> bit) & 1) << 3;
             bg[x] = c | if entry & 0x800 != 0 { 16 } else { 0 };
             prio[x] = entry & 0x1000 != 0 && c != 0;
-        }
-        // Sprites on this line: the first eight in the table, first-listed on top.
-        let mut spr = [0u8; WIDTH];
-        let tall = self.regs[1] & 0x02 != 0;
-        let zoom = self.regs[1] & 0x01 != 0;
-        let sh = if tall { 16 } else { 8 } * if zoom { 2 } else { 1 };
-        let sat = ((self.regs[5] as usize) & 0x7E) << 7;
-        let mut shown = 0;
-        for i in 0..64 {
-            let sy = self.vram[sat + i];
-            if h == 192 && sy == 0xD0 {
-                break;
-            }
-            let dy = (y as u8).wrapping_sub(sy.wrapping_add(1)) as usize;
-            if dy >= sh {
-                continue;
-            }
-            if shown == 8 {
-                self.status |= 0x40;
-                break;
-            }
-            let hzoom = zoom && (self.chip != Chip::Sms1 || shown < 4);
-            shown += 1;
-            let mut sx = self.vram[sat + 0x80 + i * 2] as i32;
-            if self.regs[0] & 0x08 != 0 {
-                sx -= 8;
-            }
-            let mut n = self.vram[sat + 0x81 + i * 2] as usize;
-            if self.regs[6] & 0x04 != 0 {
-                n |= 0x100;
-            }
-            let line = if zoom { dy / 2 } else { dy };
-            if tall {
-                n &= !1;
-            }
-            let a = (n * 32 + line * 4) & 0x3FFF;
-            let planes = [self.vram[a], self.vram[(a + 1) & 0x3FFF], self.vram[(a + 2) & 0x3FFF], self.vram[(a + 3) & 0x3FFF]];
-            let w = if hzoom { 16 } else { 8 };
-            for px in 0..w {
-                let x = sx + px;
-                if !(0..WIDTH as i32).contains(&x) {
-                    continue;
-                }
-                let bit = 7 - if hzoom { px / 2 } else { px } as u32;
-                let c = ((planes[0] >> bit) & 1)
-                    | ((planes[1] >> bit) & 1) << 1
-                    | ((planes[2] >> bit) & 1) << 2
-                    | ((planes[3] >> bit) & 1) << 3;
-                if c == 0 {
-                    continue;
-                }
-                let x = x as usize;
-                if spr[x] != 0 {
-                    self.status |= 0x20;
-                } else {
-                    spr[x] = 16 + c;
-                }
-            }
         }
         for x in 0..WIDTH {
             let i = if spr[x] != 0 && !prio[x] { spr[x] } else { bg[x] };
