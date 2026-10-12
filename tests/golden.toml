@@ -1,3 +1,29 @@
-# Test-ROM screen goldens: [[golden]] name, rom (tests/roms/<name>/build/<name>.sms or a file under
-# CHERRY_TESTS_DIR), frames, hash (xxh3 of w, h, RGBA; cherry_test::frame_hash). Pinned only after
-# review of a contact sheet of the PNGs. None yet (M2).
+# Test-ROM screen goldens (cherry-test/tests/golden.rs). [[golden]]: name, rom (`own:<name>` =
+# tests/roms/<name>/build/<name>.sms, `tests:<path>` = a file under CHERRY_TESTS_DIR), optional
+# input (tests/inputs), and [[golden.shot]]s: frame, hash (xxh3 of w, h, RGBA;
+# cherry_test::frame_hash). A hash is pinned only after review of a contact
+# sheet of the PNGs (CHERRY_GOLDEN_DUMP=<dir>); until then the shot has none.
+
+[[golden]]
+name = "hello"
+rom = "own:hello"
+[[golden.shot]]
+frame = 60
+
+[[golden]]
+name = "vdptest"
+rom = "own:vdptest"
+[[golden.shot]]
+frame = 120
+
+# FluBBa's SMS VDP Test, its three results pages (data, misc, sprites).
+[[golden]]
+name = "flubba-vdptest"
+rom = "tests:flubba/VDPTEST.sms"
+input = "flubba-vdptest.toml"
+[[golden.shot]]
+frame = 1000  # the data page
+[[golden.shot]]
+frame = 2000  # misc
+[[golden.shot]]
+frame = 2590  # sprites

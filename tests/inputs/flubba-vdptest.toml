@@ -1,0 +1,23 @@
+# FluBBa's SMS VDP Test: B1 on the menu's first entry ("SMS VDP Test"), then a button per results
+# page. In Cherry the data page is on screen from about frame 650 to 1000, misc from about 1300 to
+# 2200, sprites from about 2210. Used by vdp_test.rs and the page goldens in tests/golden.toml.
+
+[[step]]
+at = 60
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 600
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 1400
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 2200
+buttons = ["B1"]
+frames = 5

@@ -1,7 +1,9 @@
 //! tests/compat.toml: the exit titles from CHERRY_ROMS (skipped when it is unset; never required).
 //! Each file's sha1 must match, its header must carry the pinned product and region codes, it
-//! must boot as the pinned system, and it must run its frames. Pinned shots (`[[title.shot]]`)
-//! must hash exactly. `CHERRY_COMPAT_ONLY=<name>` narrows the run.
+//! must boot as the pinned system, and it must run its frames. Shots (`[[title.shot]]`) with a
+//! `hash` must hash exactly; one without is waiting for its contact-sheet review
+//! and prints its hash. `CHERRY_COMPAT_ONLY=<name>` narrows the run; `CHERRY_COMPAT_DUMP=<dir>`
+//! writes every shot as `<name>-<frame>.png` there (never under CHERRY_ROMS).
 
 use cherry_core::Sms;
 use cherry_core::cart::System;
@@ -39,7 +41,8 @@ struct Title {
 #[derive(serde::Deserialize)]
 struct Shot {
     frame: u32,
-    hash: String,
+    #[serde(default)]
+    hash: Option<String>,
 }
 
 /// Frames to run a title with no pinned shots: ten seconds.
@@ -52,6 +55,11 @@ fn compat_titles() {
         return;
     };
     let ws = cherry_test::workspace();
+    let dump = std::env::var_os("CHERRY_COMPAT_DUMP").map(std::path::PathBuf::from);
+    if let Some(d) = &dump {
+        assert!(!d.starts_with(&roms), "CHERRY_COMPAT_DUMP must not be under CHERRY_ROMS");
+        std::fs::create_dir_all(d).unwrap();
+    }
     let compat: Compat = toml::from_str(&std::fs::read_to_string(ws.join("tests/compat.toml")).unwrap()).unwrap();
     let only = std::env::var("CHERRY_COMPAT_ONLY").ok();
     let mut failures = Vec::new();
@@ -59,14 +67,14 @@ fn compat_titles() {
         if only.as_deref().is_some_and(|o| o != t.name) {
             continue;
         }
-        if let Err(e) = check(&roms, &ws, t) {
+        if let Err(e) = check(&roms, &ws, t, dump.as_deref()) {
             failures.push(format!("{}: {e}", t.name));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-fn check(roms: &Path, ws: &Path, t: &Title) -> Result<(), String> {
+fn check(roms: &Path, ws: &Path, t: &Title, dump: Option<&Path>) -> Result<(), String> {
     let path = roms.join(&t.file);
     let (bytes, ext) = cherry_test::read_image(&path).map_err(|e| e.to_string())?;
     let sha1 = sha1_smol::Sha1::from(&bytes).digest().to_string();
@@ -109,8 +117,15 @@ fn check(roms: &Path, ws: &Path, t: &Title) -> Result<(), String> {
     cherry_test::run_with_input(&mut sms, &script, frames, |f, s| {
         for shot in t.shot.iter().filter(|s| s.frame == f) {
             let got = format!("{:016x}", cherry_test::frame_hash(s));
-            if got != shot.hash {
-                bad.push(format!("frame {f}: {got}, want {}", shot.hash));
+            if let Some(d) = dump
+                && let Err(e) = cherry_test::write_png(s, &d.join(format!("{}-{f}.png", t.name)))
+            {
+                bad.push(e.to_string());
+            }
+            match &shot.hash {
+                Some(want) if *want != got => bad.push(format!("frame {f}: {got}, want {want}")),
+                Some(_) => {}
+                None => eprintln!("{} frame {f}: {got} (not pinned)", t.name),
             }
         }
     })

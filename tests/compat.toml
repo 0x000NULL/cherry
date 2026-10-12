@@ -1,7 +1,7 @@
 # Commercial checkpoints: the exit titles in CHERRY_ROMS (read only; sha1s in each folder's
 # MANIFEST). cherry-test/tests/compat.rs checks each file's sha1, its header (product code and
 # region code) and the system it boots as, then runs it. Frame checkpoints (`[[title.shot]]`:
-# frame, xxh3 hash, optional input script) are pinned only after review of a
+# frame, xxh3 hash; the title's optional input script) are pinned only after review of a
 # contact sheet; the PNGs are never committed. `pending` says which milestone pins them.
 
 [[title]]
@@ -11,7 +11,9 @@ sha1 = "6d052e0cca3f2712434efd856f733c03011be41c"
 system = "sms"
 product = 5067
 region_code = 4
-pending = "M2: the title screen"
+pending = "M2: the title screen (hash after the contact-sheet review)"
+[[title.shot]]
+frame = 480  # the title screen, PUSH START BUTTON
 
 [[title]]
 name = "sonic-sms"
@@ -20,7 +22,9 @@ sha1 = "6b9677e4a9abb37765d6db4658f4324251807e07"
 system = "sms"
 product = 7076
 region_code = 4
-pending = "M2: the title screen"
+pending = "M2: the title screen (hash after the contact-sheet review)"
+[[title.shot]]
+frame = 240  # the title screen, PRESS BUTTON
 
 [[title]]
 name = "phantasy-star"
@@ -66,7 +70,9 @@ sha1 = "8923295c96b2e05da0a83a827fd709b033fc7332"
 system = "gg"
 product = 2408
 region_code = 6
-pending = "M2: the title screen"
+pending = "M2: the title screen (hash after the contact-sheet review)"
+[[title.shot]]
+frame = 480  # the title screen, PRESS START BUTTON
 
 [[title]]
 name = "columns"

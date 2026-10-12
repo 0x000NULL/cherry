@@ -1,7 +1,7 @@
 //! FluBBa's SMS VDP Test v1.31 (`CHERRY_TESTS_DIR/flubba/VDPTEST.sms`; no licence stated, fetched
 //! from SMS Power! by scripts/fetch-tests, never redistributed). Its "SMS VDP Test" runs three
 //! pages (data, misc, sprites) and stores each check's result at C900h + n - 1: 00h passes, FFh
-//! fails.
+//! fails. The bytes are preset to NOT_RUN, so a page that never ran cannot pass.
 //!
 //! Every check must pass except those in `KNOWN_FAILING`, each documented in COMPAT "SMS VDP
 //! Test" with its cause. The list only shrinks: a known failure that starts passing fails this
@@ -75,7 +75,14 @@ const KNOWN_FAILING: &[usize] = &[
     32, // Frame IRQ HCount
     34, // Line IRQ HCount
     35, // VINT flag HCount
+    52, // Spr col correct HC
+    60, // Spr ovr correct HC
 ];
+
+/// A result byte the test never wrote.
+const NOT_RUN: u8 = 0xEE;
+/// Frames to run: all three pages done.
+const FRAMES: u32 = 2600;
 
 #[test]
 fn flubba_sms_vdp_test() {
@@ -90,14 +97,12 @@ fn flubba_sms_vdp_test() {
         return;
     }
     let mut sms: Sms = cherry_test::open(&p).unwrap();
-    // B1 on the menu's first entry ("SMS VDP Test"), then a button per results page.
-    let script: cherry_test::InputScript = toml::from_str(
-        "[[step]]\nat = 60\nbuttons = [\"B1\"]\nframes = 5\n\
-         [[step]]\nat = 600\nbuttons = [\"B1\"]\nframes = 5\n\
-         [[step]]\nat = 1400\nbuttons = [\"B1\"]\nframes = 5\n",
-    )
-    .unwrap();
-    cherry_test::run_with_input(&mut sms, &script, 2200, |_, _| {}).unwrap();
+    // Results not written stay NOT_RUN (zeroed RAM would read as a pass).
+    sms.bus.ram[0x0900..0x0900 + 60].fill(NOT_RUN);
+    // B1 on the menu's first entry ("SMS VDP Test"), then a button per results page: the sprite
+    // page runs after the misc page's button and is on screen from about frame 2210.
+    let script = cherry_test::InputScript::load(&cherry_test::workspace().join("tests/inputs/flubba-vdptest.toml")).unwrap();
+    cherry_test::run_with_input(&mut sms, &script, FRAMES, |_, _| {}).unwrap();
     let mut report = Vec::new();
     let mut bad = Vec::new();
     for (n, name) in CHECKS {

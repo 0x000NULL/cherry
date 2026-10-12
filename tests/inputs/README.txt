@@ -1,1 +1,1 @@
-# Input scripts for tests/compat.toml (cherry_test::InputScript).
+# Input scripts (cherry_test::InputScript) for tests/compat.toml, tests/golden.toml and the tests.

@@ -5,8 +5,9 @@ Every test and title checked, with its result. Each failure states its cause. Go
 golden is pinned only after its PNG has been reviewed.
 
 **Summary (2026-10-12, M2 in progress):** the Z80 passes every SingleStepTests case and both
-exercisers. FluBBa's SMS VDP Test: 52 of 55 checks pass; the three left are cycle-exact H count
-measurements of the IRQs and the INT flag (below).
+exercisers. FluBBa's SMS VDP Test: 50 of 55 checks pass; the five left are cycle-exact H count
+measurements of the IRQs and the INT, COL and OVR flags (below). Cherry's own vdptest.sms passes
+all 7 of its checks.
 All eight exit titles load (sha1, header, system) and run; Mode 4 already draws most of them
 (not yet checked against anything: the VDP is M2). Micro Machines needs the Codemasters mapper
 (M5) and shows a blank screen.
@@ -51,13 +52,16 @@ The SMS boots on the 315-5246 (SMS 2) VDP: extended heights on, no 315-5124 quir
 ## SMS VDP Test (FluBBa, v1.31)
 
 `cherry-test/tests/vdp_test.rs` runs its "SMS VDP Test" (scripted: B1 at the menu, then a button
-per page) and reads each check's result byte from RAM (C900h + n - 1). 52 / 55 pass.
+per page) and reads each check's result byte from RAM (C900h + n - 1). 50 / 55 pass. The result
+bytes are preset to EEh before the run, so a check that never ran cannot pass: until 2026-10-12
+the script stopped before the sprite page ran and zeroed RAM read as 20 / 20 there (reported 52 /
+55; the real count then was 50 / 55).
 
 | Page | Result |
 |---|---|
 | data (1-19) | 19 / 19 |
 | misc (21-36) | 13 / 16 |
-| sprites (41-60) | 20 / 20 |
+| sprites (41-60) | 18 / 20 |
 
 Known failures (the test's `KNOWN_FAILING`, which may only shrink):
 
@@ -66,11 +70,12 @@ Known failures (the test's `KNOWN_FAILING`, which may only shrink):
 | 32 | Frame IRQ HCount | expects H count 82h / 84h latched right after the frame IRQ's HALT wake-up; Cherry is off by a count. The IRQ is raised at F3h and the Z80 takes it at an instruction boundary; where within the last T-state /INT is sampled, and where within an I/O cycle the port write latches TH, are not modelled to the cycle |
 | 34 | Line IRQ HCount | the same measurement for a line IRQ |
 | 35 | VINT flag HCount | reads the status register at H count F4h (flag clear) and F5h (set); the read's sampling point within the IN cycle decides it |
+| 52 | Spr col correct HC | syncs to the line through the TH latch (a 229-cycle loop drifting one cycle a line until the latched H count is F1h), then reads the status at H count 47h (COL clear) and one step later (set) for colliding pixels at X 83h: the same OUT-latch and IN-sampling points as 32-35 |
+| 60 | Spr ovr correct HC | the same measurement for the OVR flag |
 
 These are M7 ("exact VDP timing"). What is modelled (FluBBa's readme and tables): the H counter
 sequence (00h-93h, E9h-FFh, three counts per four CPU cycles), the V counter stepping at F4h, both
-IRQs raised at F3h, the INT and OVR flags set at F5h, COL at the colliding pixel (X 83h at H count
-47h), the H counter latched on a TH rising edge only, sprites evaluated for each line as it begins
+IRQs raised at F3h, the INT and OVR flags set at F5h, COL at the colliding pixel, the H counter latched on a TH rising edge only, sprites evaluated for each line as it begins
 (collisions also in the borders, overflow also with the display off, overflow never in the
 borders).
 
@@ -79,6 +84,7 @@ borders).
 | ROM | Result | Notes |
 |---|---|---|
 | `hello.sms` (app golden) | PASS | reaches MainLoop (0070h) on HALT with one frame interrupt a frame (`own_roms.rs`); Init's byte-at-a-time VRAM clear takes about 11 frames. Golden review at M2 |
+| `vdptest.sms` (VDP) | 7 / 7 | self-checking (`own_roms.rs` reads its results at C100h): V counter steps over a frame (+1, DAh to D5h, 262 steps), the frame IRQ at V count C1h, the line IRQ (register 10 = 31) at 1Fh 3Fh 5Fh 7Fh 9Fh BFh and no more, OVR with 9 sprites on a line and not 8, COL with overlapping sprites and not side by side. Its report screen shows the scroll locks (top two rows unshifted, right eight columns unscrolled); golden review at M2 |
 
 ## Titles
 
