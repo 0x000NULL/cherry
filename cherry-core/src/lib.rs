@@ -24,6 +24,11 @@ pub const CPU_HZ_PAL: u32 = 3_546_893;
 pub const CYCLES_PER_FRAME: u32 = 262 * vdp::CYCLES_PER_LINE;
 pub const CYCLES_PER_FRAME_PAL: u32 = 313 * vdp::CYCLES_PER_LINE;
 
+/// The layout of [`Sms::save_state`]'s bytes, which carry no version of their own: the frontend's
+/// slot header and cherry-ffi's state header record this number. Raise it whenever the machine's
+/// serialized structures change, so older states are refused, not misread.
+pub const STATE_VERSION: u32 = 4;
+
 #[derive(Clone)]
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sms {
@@ -148,8 +153,8 @@ impl Sms {
 }
 
 /// Save states: bincode of the whole machine except the ROM (a state belongs to its cart). The
-/// layout has no version of its own; the frontend's slot header carries one
-/// (cherry-frontend `STATE_VERSION`), raised whenever these structures change.
+/// layout has no version of its own; the frontend's slot header and cherry-ffi's state header
+/// carry [`STATE_VERSION`], raised whenever these structures change.
 #[cfg(feature = "savestate")]
 impl Sms {
     pub fn save_state(&self) -> Vec<u8> {

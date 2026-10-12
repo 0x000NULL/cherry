@@ -24,10 +24,9 @@ use std::path::{Path, PathBuf};
 pub const PIC_W: usize = 256;
 pub const PIC_H: usize = 192;
 
-/// cherry-core's save-state format. `Sms::save_state` is bincode of the machine with no version
-/// field of its own, so the frontend's slot header carries this number: raise it whenever
-/// cherry-core's state layout changes, so older slots are listed as an older version, not loaded.
-pub const STATE_VERSION: u32 = 4;
+/// cherry-core's save-state format ([`cherry_core::STATE_VERSION`]): the slot header carries it,
+/// so slots from an older layout are listed as an older version, not loaded.
+pub const STATE_VERSION: u32 = cherry_core::STATE_VERSION;
 
 /// Cherry's slot files: `CHRY`, [`STATE_VERSION`], a 256x192 BGR555 picture.
 pub const SMS_SLOTS: SlotFormat =

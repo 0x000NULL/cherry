@@ -130,6 +130,10 @@ Where each value comes from:
 | Rhythm voices | HH: the square of (HH phase bit 18 XOR TC phase bit 18) XOR noise; TC: that square; SD: its own sine, sign flipped by noise; TOM: a plain sine; noise: 23-bit LFSR (taps 23, 18) | **Cherry's design** (the measurement page was code-heavy and skipped); to be judged on the listening pass |
 | Mix | FM voice x 48 into the PSG's mixer (about 2 dB under a full PSG channel) | **Cherry's**, tuned by ear |
 
+Listening pass (2026-10-12, M4 accepted): "All of the audio files sounded good": Sonic
+(SMS), Phantasy Star US (PSG) and JP (FM) over the same scenes. The designed rhythm voices and
+the FM / PSG level stay as they are.
+
 Not emulated: the test register (0Fh), write timing (the 12 / 84 clock waits), the +0 / -0 DAC
 levels, the DAC's non-linearity.
 
