@@ -47,6 +47,13 @@ pub fn save_path(saves_dir: &Path, rom: &Path) -> PathBuf {
     saves_dir.join(format!("{stem}.sav"))
 }
 
+/// The one-generation backup of a battery file: `<stem>.sav.bak` beside it.
+pub fn backup_path(save: &Path) -> PathBuf {
+    let mut name = save.file_name().unwrap_or_default().to_os_string();
+    name.push(".bak");
+    save.with_file_name(name)
+}
+
 /// 0RGB -> BGR555 (the top 5 of each 8 bits).
 pub fn bgr555(p: u32) -> u16 {
     (((p >> 19) & 31) | ((p >> 11) & 31) << 5 | ((p >> 3) & 31) << 10) as u16

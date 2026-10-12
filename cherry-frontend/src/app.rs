@@ -105,6 +105,10 @@ pub struct Session {
     pub resume_prompt: Option<Vec<u32>>,
     /// When the battery file was last written (the file's time at start).
     pub card_written: Option<SystemTime>,
+    /// A state (slot, resume or rewind) was loaded since the battery file was last written: a
+    /// state holds cart RAM, so the next write may roll the game's save back. That write first
+    /// keeps the file as `<stem>.sav.bak` (one generation).
+    backup_armed: bool,
 }
 
 impl Session {
@@ -186,6 +190,7 @@ impl Session {
             run_ahead: 0,
             resume_prompt: None,
             card_written,
+            backup_armed: false,
         })
     }
 
@@ -237,6 +242,9 @@ impl Session {
     }
 
     pub fn flush_save(&mut self) {
+        if self.saves.is_pending() {
+            self.backup_before_write();
+        }
         match self.saves.flush(&mut Machine::new(&mut self.console)) {
             Ok(true) => {
                 self.card_written = Some(SystemTime::now());
@@ -249,11 +257,28 @@ impl Session {
 
     /// Write the battery file now (F6). Returns whether the cart has battery RAM (the game has used it).
     pub fn write_save_now(&mut self) -> Result<bool> {
+        self.backup_before_write();
         let r = self.saves.force_write(&mut Machine::new(&mut self.console));
         if matches!(r, Ok(true)) {
             self.card_written = Some(SystemTime::now());
         }
         r
+    }
+
+    /// The first battery write after a state load keeps the file it replaces as
+    /// `<stem>.sav.bak` (a state rolls cart RAM back; this makes that recoverable).
+    fn backup_before_write(&mut self) {
+        if !std::mem::take(&mut self.backup_armed) {
+            return;
+        }
+        let path = self.saves.path();
+        if path.is_file() {
+            let bak = crate::glue::backup_path(path);
+            match std::fs::copy(path, &bak) {
+                Ok(_) => println!("battery file kept as {}", bak.display()),
+                Err(e) => eprintln!("warning: {}: {e}", bak.display()),
+            }
+        }
     }
 
     /// Audio queue reset after a state load or a fast-forward edge.
@@ -297,6 +322,7 @@ impl Session {
             self.rewind.clear();
             return false;
         }
+        self.backup_armed = true;
         self.rewinding = true;
         self.console.run_frame();
         self.console.drain_audio(&mut self.samples);
@@ -384,6 +410,7 @@ impl Session {
     }
 
     fn state_loaded(&mut self) {
+        self.backup_armed = true;
         self.resync();
     }
 
@@ -1516,6 +1543,37 @@ mod tests {
         assert_eq!(again.console.sms.bus.cart_ram[3], 0x5A, "the next session reads the battery file");
         let names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert!(names.iter().all(|n| !n.ends_with(".sav")), "no battery file beside the cart: {names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_first_battery_write_after_a_state_load_keeps_a_backup() {
+        let (dir, rom) = rom_in("bak");
+        let mut s = session(&rom);
+        let ram = |s: &mut Session, v: u8| {
+            s.console.sms.bus.cart_ram[7] = v;
+            s.console.sms.bus.cart_ram_used = true;
+            s.console.sms.bus.cart_ram_dirty = true;
+            s.saves.poll(&mut Machine::new(&mut s.console));
+        };
+        ram(&mut s, 1);
+        s.save_slot(1).unwrap();
+        ram(&mut s, 2);
+        s.flush_save();
+        let sav = s.saves.path().to_path_buf();
+        let bak = crate::glue::backup_path(&sav);
+        assert!(!bak.exists(), "no state loaded: no backup");
+        // the player loads the older state, and the game writes its RAM again
+        s.load_slot(1).unwrap();
+        ram(&mut s, 3);
+        s.flush_save();
+        assert_eq!(std::fs::read(&bak).unwrap()[7], 2, "the file before the rolled-back write");
+        assert_eq!(std::fs::read(&sav).unwrap()[7], 3);
+        // one generation: later writes leave the backup alone until the next load
+        ram(&mut s, 4);
+        s.flush_save();
+        assert_eq!(std::fs::read(&bak).unwrap()[7], 2);
+        assert!(bak.file_name().unwrap().to_string_lossy().ends_with(".sav.bak"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

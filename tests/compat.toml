@@ -12,12 +12,12 @@ system = "sms"
 product = 5067
 region_code = 4
 input = "alex-kidd-play.toml"  # from frame 500, after the title shot
-pending = "M3: the play shot's hash after the contact-sheet review"
 [[title.shot]]
 frame = 480  # the title screen, PUSH START BUTTON
 hash = "8fff4b654fef3f2e"
 [[title.shot]]
 frame = 1300  # in play: level 1, Alex walking and jumping
+hash = "a79343c3682dc719"
 
 [[title]]
 name = "sonic-sms"
@@ -38,13 +38,14 @@ system = "sms"
 product = 9500
 region_code = 4
 input = "phantasy-star-save.toml"
-pending = "M3: the hashes after the contact-sheet review"
 [[title.shot]]
 frame = 4200  # saved in Camineet (game 1, "A"), the field menu back
+hash = "354661437ce405e9"
 [title.power_cycle]
 input = "phantasy-star-continue.toml"
 [[title.power_cycle.shot]]
 frame = 1300  # CONTINUE, game 1: Alis in Camineet where she saved
+hash = "a394995a4cfc8312"
 
 [[title]]
 name = "phantasy-star-jp"

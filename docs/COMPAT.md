@@ -93,7 +93,7 @@ sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes p
 `tests/compat.toml`. Pinned title screens (M2, reviewed): Alex Kidd frame 480, Sonic (SMS) 240,
 Sonic (GG) 480 (the GG window).
 
-M3 (scripted, `tests/inputs`; hashes pinned after the contact-sheet review):
+M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
 - **Alex Kidd** plays: button 1 at the title, then walking right, jumping and punching through
   level 1 (`alex-kidd-play.toml`, frame 1300). `cherry --bench 3600`: about 3,000 fps (50× full
   speed), p99 0.39 ms a frame; the window runs paced at 60 fps.
