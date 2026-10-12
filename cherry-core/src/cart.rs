@@ -139,15 +139,56 @@ impl Cart {
         Ok(Cart { rom: padded, header, system, region })
     }
 
+    /// Applies the region a file name's tags name ([`region_from_name`]), if they name one. The
+    /// order is: the settings override (applied by the caller after this), then the file name,
+    /// then the header (Japanese SMS carts often carry export headers).
+    pub fn apply_name_region(&mut self, file_name: &str) {
+        if let Some(r) = region_from_name(file_name) {
+            self.region = r;
+        }
+    }
+
     /// The number of 16K ROM banks.
     pub fn banks(&self) -> usize {
         self.rom.len() / 0x4000
     }
 }
 
+/// The region a No-Intro / RomM style file name names: a parenthesised tag list whose entries are
+/// all Japanese (`Japan`, `JP`, `J`) means Japan; one naming Japan with another region
+/// (`(Japan, USA)`) or none at all means the name does not decide.
+pub fn region_from_name(file_name: &str) -> Option<Region> {
+    let mut japan = false;
+    let mut other = false;
+    let mut rest = file_name;
+    while let Some(open) = rest.find('(') {
+        let Some(close) = rest[open..].find(')') else { break };
+        for tag in rest[open + 1..open + close].split(',') {
+            match tag.trim().to_ascii_lowercase().as_str() {
+                "japan" | "jp" | "j" => japan = true,
+                "usa" | "us" | "u" | "europe" | "eu" | "e" | "world" | "w" | "brazil" | "br" | "b" | "korea" | "k" | "australia" | "uk" => {
+                    other = true
+                }
+                _ => {}
+            }
+        }
+        rest = &rest[open + close + 1..];
+    }
+    (japan && !other).then_some(Region::Japan)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn region_from_file_names() {
+        assert_eq!(region_from_name("Phantasy Star (JP) (1987) (Role Playing Game) (Sega Master System).sms"), Some(Region::Japan));
+        assert_eq!(region_from_name("Hokuto no Ken (Japan).sms"), Some(Region::Japan));
+        assert_eq!(region_from_name("Sonic The Hedgehog (Japan, USA) (En).gg"), None);
+        assert_eq!(region_from_name("Phantasy Star (USA, Europe) (Rev A).sms"), None);
+        assert_eq!(region_from_name("Japanese Golf.sms"), None);
+    }
 
     fn rom_with_header(size: usize, last: u8) -> Vec<u8> {
         let mut r = vec![0u8; size];

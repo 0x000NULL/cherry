@@ -27,6 +27,14 @@ tests in `cpu/z80/tests.rs` do (IM 1 after the EI delay and HALT: 13 T; NMI: 11 
 
 IM 0 executes only RST opcodes from the bus (all the SMS and GG drive, FFh = RST 38h).
 
+## Region
+
+Japan or export is decided in this order: the settings override (frontend, M3), then the file
+name's tags (No-Intro / RomM style: a parenthesised list naming only Japan, as `(Japan)`, `(JP)`
+or `(J)`, means Japan; `(Japan, USA)` does not decide), then the header's region code (3/5 Japan,
+4/6/7 export), else export. Many Japanese SMS carts carry export headers: Phantasy Star (Japan)
+says region 4.
+
 ## Boot state
 
 No BIOS: `Sms::new` sets what the BIOS would leave. Documented: port 3E = ABh (SMS; "a SMS with
@@ -82,7 +90,7 @@ sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes p
 | Alex Kidd in Miracle World (Rev 1) | SMS | 5067 v1, region 4 | attract demo running |
 | Sonic The Hedgehog | SMS | 7076, region 4 | runs |
 | Phantasy Star (Rev A) | SMS | 9500 v3, region 4 | title screen (START / CONTINUE) |
-| Phantasy Star (Japan), the M4 FM title | SMS | 9500 v0, region 4 (says export: run with the region override, Japan) | runs |
+| Phantasy Star (Japan), the M4 FM title | SMS | 9500 v0, region 4 (says export; the file name's "(JP)" makes it Japan) | runs |
 | Wonder Boy III: The Dragon's Trap | SMS | 7026, region 4 | runs |
 | Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5) |
 | Sonic The Hedgehog (Japan, USA) | GG | 2408, region 6 | title screen |

@@ -37,8 +37,8 @@ file = "sms/Phantasy Star (JP) (1987) (Role Playing Game) (Sega Master System).s
 sha1 = "c9a40ddd217c58dddcd6b5c0fe66c3a50d3e68e4"
 system = "sms"
 product = 9500
-region_code = 4  # the header says export; the cart is Japanese
-region = "japan"
+region_code = 4  # the header says export; the file name's "(JP)" makes it Japan
+region_from_name = "japan"
 pending = "M4: the FM title (YM2413), compared with phantasy-star (PSG) on the same scenes"
 
 [[title]]

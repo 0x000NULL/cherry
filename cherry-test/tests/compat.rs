@@ -25,10 +25,12 @@ struct Title {
     #[serde(default)]
     #[allow(dead_code)]
     pending: Option<String>,
-    /// The region override (`"japan"` / `"export"`), as the frontend's setting will give it: a
-    /// header can name the wrong region (Phantasy Star (Japan) says export).
+    /// The region override (`"japan"` / `"export"`), as the frontend's setting gives it.
     #[serde(default)]
     region: Option<String>,
+    /// The region the file name and header give before any override, checked.
+    #[serde(default)]
+    region_from_name: Option<String>,
     /// An input script, relative to tests/inputs.
     #[serde(default)]
     input: Option<String>,
@@ -72,6 +74,13 @@ fn check(roms: &Path, ws: &Path, t: &Title) -> Result<(), String> {
         return Err(format!("sha1 {sha1}, want {}", t.sha1));
     }
     let mut cart = cherry_core::cart::Cart::load(&bytes, Some(&ext)).map_err(|e| e.to_string())?;
+    cart.apply_name_region(&path.file_name().unwrap_or_default().to_string_lossy());
+    if let Some(want) = &t.region_from_name {
+        let got = if cart.region == cherry_core::cart::Region::Japan { "japan" } else { "export" };
+        if got != want {
+            return Err(format!("region from the name and header: {got}, want {want}"));
+        }
+    }
     match t.region.as_deref() {
         Some("japan") => cart.region = cherry_core::cart::Region::Japan,
         Some("export") => cart.region = cherry_core::cart::Region::Export,

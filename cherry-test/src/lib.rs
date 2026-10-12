@@ -73,10 +73,13 @@ pub fn read_image(path: &Path) -> anyhow::Result<(Vec<u8>, String)> {
     anyhow::bail!("{}: no .sms, .gg or .sg inside", path.display())
 }
 
-/// Loads a cart (see [`read_image`]).
+/// Loads a cart (see [`read_image`]), with the region the file name's tags name over the
+/// header's ([`Cart::apply_name_region`]).
 pub fn load_cart(path: &Path) -> anyhow::Result<Cart> {
     let (bytes, ext) = read_image(path)?;
-    Cart::load(&bytes, Some(&ext)).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))
+    let mut cart = Cart::load(&bytes, Some(&ext)).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    cart.apply_name_region(&path.file_name().unwrap_or_default().to_string_lossy());
+    Ok(cart)
 }
 
 /// Powers on a machine with the cart at `path` (NTSC).
