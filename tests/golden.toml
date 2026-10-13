@@ -30,9 +30,7 @@ frame = 1000  # the data page
 hash = "dbd0b94b7a3081a2"
 [[golden.shot]]
 frame = 2000  # misc
-hash = "4cfdc55821be3f44"
-pending = "M7: H-count checks (32/34/35, 52, 60)"
+hash = "ae427f2970f2848d"  # all Ok since M7 (re-pinned after review)
 [[golden.shot]]
 frame = 2590  # sprites
-hash = "da434597831156ed"
-pending = "M7: H-count checks (32/34/35, 52, 60)"
+hash = "7a141b62035ed783"  # all Ok since M7 (re-pinned after review)

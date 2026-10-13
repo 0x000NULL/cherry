@@ -69,15 +69,9 @@ const CHECKS: [(usize, &str); 55] = [
     (60, "Spr ovr correct HC"),
 ];
 
-/// Cycle-exact H count checks, all off by a count or two (COMPAT "SMS VDP Test": where in an I/O
-/// cycle the Z80 samples the port, and where in an instruction it samples /INT): M7.
-const KNOWN_FAILING: &[usize] = &[
-    32, // Frame IRQ HCount
-    34, // Line IRQ HCount
-    35, // VINT flag HCount
-    52, // Spr col correct HC
-    60, // Spr ovr correct HC
-];
+/// None: the five H count checks (32, 34, 35, 52, 60) pass since M7's timing model (COMPAT "VDP
+/// timing").
+const KNOWN_FAILING: &[usize] = &[];
 
 /// A result byte the test never wrote.
 const NOT_RUN: u8 = 0xEE;

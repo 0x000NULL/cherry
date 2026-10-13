@@ -53,32 +53,65 @@ The SMS boots on the 315-5246 (SMS 2) VDP: extended heights on, no 315-5124 quir
 ## SMS VDP Test (FluBBa, v1.31)
 
 `cherry-test/tests/vdp_test.rs` runs its "SMS VDP Test" (scripted: B1 at the menu, then a button
-per page) and reads each check's result byte from RAM (C900h + n - 1). 50 / 55 pass. The result
-bytes are preset to EEh before the run, so a check that never ran cannot pass: until 2026-10-12
-the script stopped before the sprite page ran and zeroed RAM read as 20 / 20 there (reported 52 /
-55; the real count then was 50 / 55).
+per page) and reads each check's result byte from RAM (C900h + n - 1). **55 / 55 pass** since M7
+(2026-10-12); `KNOWN_FAILING` is empty. The result bytes are preset to EEh before the run, so a
+check that never ran cannot pass: until 2026-10-12 the script stopped before the sprite page ran
+and zeroed RAM read as 20 / 20 there.
 
 | Page | Result |
 |---|---|
 | data (1-19) | 19 / 19 |
-| misc (21-36) | 13 / 16 |
-| sprites (41-60) | 18 / 20 |
+| misc (21-36) | 16 / 16 |
+| sprites (41-60) | 20 / 20 |
 
-Known failures (the test's `KNOWN_FAILING`, which may only shrink):
+The five that failed until M7 (32 Frame IRQ HCount, 34 Line IRQ HCount, 35 VINT flag HCount, 52
+Spr col correct HC, 60 Spr ovr correct HC) all measure to the CPU cycle: each syncs to the line by
+latching the H counter through TH in a 229-cycle loop (drifting a cycle a line until the latch
+reads F1h or F2h), then either reads the status register a fixed number of cycles later (35, 52,
+60: the flag must be clear at one cycle and set at the next) or HALTs and latches the H counter
+again right after the interrupt (32, 34: 82h / 84h / 7Fh-80h after a frame IRQ, 88h / 8Ah /
+85h-86h after a line IRQ, depending on the sync phase, which moves the wake-up across a HALT NOP).
+They need the model below.
 
-| # | Check | Cause |
-|---|---|---|
-| 32 | Frame IRQ HCount | expects H count 82h / 84h latched right after the frame IRQ's HALT wake-up; Cherry is off by a count. The IRQ is raised at F3h and the Z80 takes it at an instruction boundary; where within the last T-state /INT is sampled, and where within an I/O cycle the port write latches TH, are not modelled to the cycle |
-| 34 | Line IRQ HCount | the same measurement for a line IRQ |
-| 35 | VINT flag HCount | reads the status register at H count F4h (flag clear) and F5h (set); the read's sampling point within the IN cycle decides it |
-| 52 | Spr col correct HC | syncs to the line through the TH latch (a 229-cycle loop drifting one cycle a line until the latched H count is F1h), then reads the status at H count 47h (COL clear) and one step later (set) for colliding pixels at X 83h: the same OUT-latch and IN-sampling points as 32-35 |
-| 60 | Spr ovr correct HC | the same measurement for the OVR flag |
+## VDP timing (M7)
 
-These are M7 ("exact VDP timing"). What is modelled (FluBBa's readme and tables): the H counter
-sequence (00h-93h, E9h-FFh, three counts per four CPU cycles), the V counter stepping at F4h, both
-IRQs raised at F3h, the INT and OVR flags set at F5h, COL at the colliding pixel, the H counter latched on a TH rising edge only, sprites evaluated for each line as it begins
-(collisions also in the borders, overflow also with the display off, overflow never in the
-borders).
+The VDP runs on its own clock against the Z80's, at half a master clock's resolution (`vdp::SUB`:
+a CPU cycle is 30 units, a dot 20, an H count 40), behind the CPU: every I/O access first runs it
+to the access's sampling point (`Bus::run_vdp`), so a read or a TH latch sees the H counter, the
+V counter and the status flags as they are at that moment, not at the access's whole cycle.
+
+What comes from documentation (FluBBa's readme and its HCounterValues table, measured on an SMS;
+Zilog's Z80 manual for the I/O and interrupt cycles):
+- the H counter: 00h-93h then E9h-FFh, a count every two dots, 342 dots a line;
+- the V counter steps at H count F4h; the IRQs are raised at F3h; the INT and OVR flags are set at
+  F5h; a sprite collision is seen at its pixel (X 83h at H count 47h);
+- the Z80's I/O cycle is T1 T2 Tw T3 (data read at T3's falling edge) and it samples /INT at the
+  rising edge of an instruction's last T-state, including each NOP of a HALT.
+
+What was **fitted** to the test's 55 checks (the dots within a count and the sampling points are
+not documented; `cherry-core` `vdp.rs` and `bus.rs` constants; the search ran every combination of
+the free parameters through the test and kept the sets passing all 55, then preferred the one
+closest to the Z80's documented points):
+
+| Parameter | Value |
+|---|---|
+| V counter step | F4h's second dot (Cherry's line start) |
+| frame IRQ | F3h's second dot, 2 dots before the step |
+| line IRQ | a dot later: F4h's first |
+| INT / OVR flags | F5h's first dot |
+| an IN sees the VDP | at T3's rising edge, half a T before the Z80 latches the data |
+| an OUT takes effect (TH latch, VDP writes) | at Tw's falling edge, half a T before an IN's point |
+| the IRQ reaches the Z80 | 2 T after it is raised: an instruction must end 3 T after the IRQ to see it (1 T for the Z80's sampling edge) |
+| the VDP's phase | 3 master clocks into a CPU cycle (4 passes too) |
+
+The search (V counter dot, each IRQ's dot from F3h's first to F5h's second, the flags' dot, the IN
+and OUT points from T1 to T3's falling edge, the IRQ delay from 0 to 2 T, the phase) found several
+sets passing all 55; every one has the OUT half a T before the IN, and none has an IRQ delay under
+1 T: with the documented sampling edge alone, 32 or 34 wake a HALT NOP (4 T) early. The others
+move the IRQs a dot or two later with a shorter delay (for example the frame IRQ at F4h's first
+dot, the line IRQ at the step, 1 T); nothing in the test separates a later IRQ from a slower /INT.
+Cherry keeps the set with the IRQs nearest F3h, where FluBBa's readme puts them. Speed cost: about
+11% of the core's (Sonic, 42.6x to 37.8x full speed on the workstation).
 
 ## Own test ROMs
 
@@ -183,7 +216,7 @@ M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
 | Phantasy Star (Rev A) | SMS | 9500 v3, region 4 | title screen (START / CONTINUE) |
 | Phantasy Star (Japan), the M4 FM title | SMS | 9500 v0, region 4 (says export; the file name's "(JP)" makes it Japan) | runs |
 | Wonder Boy III: The Dragon's Trap | SMS | 7026, region 4 | runs |
-| Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5; runs since) |
+| Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5; runs since). M7 timing re-pin (reviewed): frame 3000 4b9b69495e843c1d, the same scene and boat, only the AI race order differs with the VDP timing model |
 | Sonic The Hedgehog (Japan, USA) | GG | 2408, region 6 | title screen |
 | Columns (Rev 2) | GG | 2201, region 6 | title screen |
 | Shining Force: The Sword of Hajya | GG | 2524, region 7 | intro text |

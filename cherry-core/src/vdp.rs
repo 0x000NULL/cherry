@@ -26,12 +26,27 @@ pub const WIDTH: usize = 256;
 pub const MAX_HEIGHT: usize = 240;
 /// CPU cycles per line: 342 dots at 2/3 of a cycle each.
 pub const CYCLES_PER_LINE: u32 = 228;
-/// Where in Cherry's line (cycle 0 = the V counter's step, H count F4h) the IRQs are raised
-/// (F3h) and the INT flag is set (F5h).
-pub const IRQ_CYCLE: u32 = 226;
-pub const FLAG_CYCLE: u32 = 1;
-/// The H counter's table position at the V counter's step (H count F4h).
-const H_AT_LINE_START: u32 = 212;
+/// The VDP's time unit: half a master clock. A CPU cycle is 15 master clocks (30 units), a dot
+/// 10 (20 units), an H count two dots (40 units), so every edge of both clocks falls on a unit.
+pub const SUB: u32 = 30;
+pub const DOT: u32 = 20;
+/// A line in [`SUB`] units (342 dots).
+pub const LINE_SUB: u32 = CYCLES_PER_LINE * SUB;
+
+// The line's events, in units after the V counter's step (Cherry's line start), which is on H
+// count F4h's second dot (dot 319 of 0-341 counting from H count 00h). FluBBa's SMS VDP Test
+// measures them to the H count (its readme: the IRQs at F3h, the flags at F5h); the dot within
+// the count and the CPU's sampling points (bus.rs) were fitted to its 55 checks (COMPAT "VDP
+// timing").
+const LINE_START_DOT: u32 = 319;
+/// The frame IRQ: F3h's second dot, two dots before the step.
+pub const FRAME_IRQ_POS: u32 = LINE_SUB - 2 * DOT;
+/// The line IRQ: a dot later, F4h's first.
+pub const LINE_IRQ_POS: u32 = LINE_SUB - DOT;
+/// The INT and OVR flags: F5h's first dot, a dot after the step.
+pub const FLAG_POS: u32 = DOT;
+/// A collision at pixel x is seen at dot COL_DOT + x after the step (FluBBa: X 83h at 47h).
+const COL_DOT: u32 = 36;
 /// The Game Gear's window into the 256x192 picture.
 pub const GG_X: usize = 48;
 pub const GG_Y: usize = 24;
@@ -62,7 +77,7 @@ pub struct Vdp {
     /// This line's sprites overflowed: OVR is set at H count F5h.
     ovr_due: bool,
     /// The line cycle at which this line's first sprite collision sets COL (u32::MAX: none).
-    pub col_cycle: u32,
+    pub col_pos: u32,
     line_counter: u8,
     /// The line being generated, 0 .. lines per frame.
     pub line: u16,
@@ -95,7 +110,7 @@ impl Vdp {
             line_irq: false,
             frame_flag_due: false,
             ovr_due: false,
-            col_cycle: u32::MAX,
+            col_pos: u32::MAX,
             line_counter: 0xFF,
             line: 0,
             vscroll: 0,
@@ -143,13 +158,12 @@ impl Vdp {
         v as u8
     }
 
-    /// The H counter's upper eight bits at CPU cycle `c` of Cherry's line (0-227), whose start is
-    /// where the V counter steps. The counter runs 00h-93h then E9h-FFh, three counts every four
-    /// cycles (342 dots a line); the V counter steps at F4h (FluBBa's SMS VDP Test readme and its
-    /// HCounterValues table, measured on an SMS).
-    pub fn h_counter_at(c: u32) -> u8 {
-        let c = (c + H_AT_LINE_START) % CYCLES_PER_LINE;
-        let v = (3 * c + 2) / 4;
+    /// The H counter's upper eight bits at `pos` units into the line, whose start is where the V
+    /// counter steps. The counter runs 00h-93h then E9h-FFh, a count every two dots (342 dots a
+    /// line); the V counter steps at F4h (FluBBa's SMS VDP Test readme and its HCounterValues
+    /// table, measured on an SMS).
+    pub fn h_count(pos: u32) -> u8 {
+        let v = ((LINE_START_DOT + pos / DOT) / 2) % 171;
         (if v > 0x93 { v + (0xE9 - 0x94) } else { v }) as u8
     }
 
@@ -224,13 +238,11 @@ impl Vdp {
 
     // --- timing ---------------------------------------------------------------------------------
 
-    /// H count F3h, two cycles before the V counter steps into the next line: the line counter
+    /// [`LINE_IRQ_POS`], a dot before the V counter steps into the next line: the line counter
     /// runs for that line (decremented entering lines 0..=height, reloaded entering the others;
     /// an underflow raises the line interrupt, so a handler reads the V counter of the line it
-    /// fired for), and entering line height + 1 (C1h at 192 lines) raises the frame interrupt
-    /// (FluBBa's readme: both IRQs at F3h; its tests: a line IRQ for row N reads V count N, the
-    /// frame IRQ reads C1h).
-    pub fn irq_point(&mut self) {
+    /// fired for: FluBBa's test).
+    pub fn line_irq_point(&mut self) {
         let h = self.height();
         let l = self.line;
         let next = if l + 1 >= self.lines_per_frame() { 0 } else { l + 1 };
@@ -244,14 +256,21 @@ impl Vdp {
         } else {
             self.line_counter = self.regs[10];
         }
-        if l == h {
+    }
+
+    /// [`FRAME_IRQ_POS`], two dots before the step: entering line height + 1 (C1h at 192 lines)
+    /// raises the frame interrupt (its handler reads V count C1h: FluBBa's test).
+    pub fn frame_irq_point(&mut self) {
+        let h = self.height();
+        if self.line == h {
             self.frame_irq = true;
             self.frame_flag_due = true;
             self.frame_height = h;
         }
     }
 
-    /// H count F5h, a cycle into the new line: the INT and OVR status flags (FluBBa's readme).
+    /// [`FLAG_POS`], H count F5h, a dot into the new line: the INT and OVR status flags (FluBBa's
+    /// readme).
     pub fn flag_point(&mut self) {
         if self.ovr_due {
             self.ovr_due = false;
@@ -267,7 +286,7 @@ impl Vdp {
     /// The collision pixel's moment arrived: COL is set (at the pixel it occurs; FluBBa's test
     /// measures X 83h at H count 47h).
     pub fn collision_point(&mut self) {
-        self.col_cycle = u32::MAX;
+        self.col_pos = u32::MAX;
         self.status |= 0x20;
     }
 
@@ -287,7 +306,7 @@ impl Vdp {
     fn begin_line(&mut self) {
         let h = self.height();
         let l = self.line;
-        self.col_cycle = u32::MAX;
+        self.col_pos = u32::MAX;
         let mut spr = [0u8; WIDTH];
         let display = self.regs[1] & 0x40 != 0 && self.mode4();
         if l < h {
@@ -307,9 +326,7 @@ impl Vdp {
 
     fn set_collision(&mut self, x: Option<usize>) {
         if let Some(x) = x {
-            // Pixels run from H count 00h at cycle 16, two dots a count, 2/3 of a cycle a dot,
-            // seen 6 counts later.
-            self.col_cycle = 16 + ((x as u32 / 2 + 6) * 4) / 3;
+            self.col_pos = (COL_DOT + x as u32) * DOT;
         }
     }
 

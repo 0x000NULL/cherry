@@ -83,7 +83,7 @@ region_code = 4
 input = "micro-machines-race.toml"  # the Codemasters mapper (cart.rs detects its header)
 [[title.shot]]
 frame = 3000  # in play: the Powerboats qualifying race (224-line mode)
-hash = "d7fe0e4e2ca7ec03"
+hash = "4b9b69495e843c1d"  # M7 timing re-pin (reviewed): the AI boats' race order moved
 
 [[title]]
 name = "sonic-gg"

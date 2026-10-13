@@ -30,7 +30,7 @@ pub const SCREEN_H: usize = 224;
 /// The layout of [`Sms::save_state`]'s bytes, which carry no version of their own: the frontend's
 /// slot header and cherry-ffi's state header record this number. Raise it whenever the machine's
 /// serialized structures change, so older states are refused, not misread.
-pub const STATE_VERSION: u32 = 4;
+pub const STATE_VERSION: u32 = 5;
 
 #[derive(Clone)]
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
@@ -78,7 +78,7 @@ impl Sms {
     pub fn run_frame(&mut self) {
         let limit = self.bus.cycles + 2 * CYCLES_PER_FRAME_PAL as u64;
         while !self.bus.frame_done && self.bus.cycles < limit {
-            self.cpu.int_line = self.bus.vdp.irq();
+            self.cpu.int_line = self.bus.irq_line();
             self.cpu.step(&mut self.bus);
         }
         self.bus.frame_done = false;

@@ -15,7 +15,25 @@ use crate::cart::{Cart, Mapper, Region, System};
 use crate::cpu::z80::Z80Bus;
 use crate::opll::Opll;
 use crate::psg::Psg;
-use crate::vdp::{CYCLES_PER_LINE, Chip, FLAG_CYCLE, IRQ_CYCLE, Vdp};
+use crate::vdp::{Chip, FLAG_POS, FRAME_IRQ_POS, LINE_IRQ_POS, LINE_SUB, SUB, Vdp};
+
+// Where the Z80 meets the VDP, in [`SUB`] units (half a master clock; 30 a CPU cycle) from the
+// moment Cherry's Z80 makes an I/O access (3 T into the 4-T I/O cycle: T3's rising edge).
+// Fitted to FluBBa's SMS VDP Test (COMPAT "VDP timing"); the Z80's own documented points are
+// noted beside each.
+/// An IN reads the VDP as it is at T3's rising edge (the Z80 latches the data half a T later).
+const IN_AT: i32 = 0;
+/// An OUT takes effect (the TH latch, a VDP write) half a T earlier, at Tw's falling edge.
+const OUT_AT: i32 = -15;
+/// The VDP's IRQ is seen by an instruction ending at least this long after it is raised: the Z80
+/// samples /INT at the rising edge of the last T-state (1 T), plus the 2 T the VDP's /INT output
+/// takes to reach it.
+const INT_SEEN: i32 = 3 * SUB as i32;
+/// The VDP's phase against the CPU clock: its line starts this far after a CPU cycle's start.
+const VDP_PHASE: i64 = 6;
+/// How far the VDP runs behind the CPU between accesses, so that an access sampled earlier than
+/// its call still finds the VDP before that point.
+const LAG: u64 = 4 * SUB as u64;
 
 /// The FM chip's level in the mix: a full-scale FM voice (+-255) at 48 of a PSG channel's 32767
 /// full scale per unit, about 2 dB under a PSG channel at full volume (Cherry's choice, tuned by
@@ -73,8 +91,10 @@ pub struct Bus {
     pub start: bool,
     /// CPU cycles since power-on.
     pub cycles: u64,
-    /// The cycle within the current line.
-    pub line_cycle: u32,
+    /// The VDP's time ([`SUB`] units since power-on) and its position in the line (units since
+    /// the V counter's step).
+    pub vdp_time: u64,
+    pub vpos: u32,
     /// Set when the VDP finished a frame; the runner clears it.
     pub frame_done: bool,
 }
@@ -111,7 +131,8 @@ impl Bus {
             pads: [0; 2],
             start: false,
             cycles: 0,
-            line_cycle: 0,
+            vdp_time: 0,
+            vpos: 0,
             frame_done: false,
         };
         b.remap();
@@ -258,13 +279,62 @@ impl Bus {
         ((c >> 11 & 1) << 7 | (c >> 7 & 1) << 6 | (c >> 3 & 1) << 5) as u8 | self.audio_ctrl
     }
 
+    /// The CPU's time `d` units after now, on the VDP's clock.
+    #[inline(always)]
+    fn at(&self, d: i32) -> u64 {
+        (self.cycles * SUB as u64).saturating_add_signed(d as i64 - VDP_PHASE)
+    }
+
+    /// Runs the VDP to `t` ([`SUB`] units), firing its line events in order: the INT and OVR
+    /// flags, the collision, the IRQs, the next line. An event at a position is seen by an access
+    /// sampled there.
+    pub fn run_vdp(&mut self, t: u64) {
+        if t <= self.vdp_time {
+            return;
+        }
+        let mut d = t - self.vdp_time;
+        self.vdp_time = t;
+        while d > 0 {
+            let a = self.vpos;
+            let b = a + d.min((LINE_SUB - a) as u64) as u32;
+            d -= (b - a) as u64;
+            if a < FLAG_POS && FLAG_POS <= b {
+                self.vdp.flag_point();
+            }
+            let col = self.vdp.col_pos;
+            if a < col && col <= b {
+                self.vdp.collision_point();
+            }
+            if a < FRAME_IRQ_POS && FRAME_IRQ_POS <= b {
+                self.vdp.frame_irq_point();
+            }
+            if a < LINE_IRQ_POS && LINE_IRQ_POS <= b {
+                self.vdp.line_irq_point();
+            }
+            self.vpos = b;
+            if b == LINE_SUB {
+                self.vpos = 0;
+                self.csync = (self.csync + 1) & 0xFFF;
+                if self.vdp.end_line() {
+                    self.frame_done = true;
+                }
+            }
+        }
+    }
+
+    /// The VDP's IRQ output where the Z80 samples /INT, ahead of the next instruction.
+    pub fn irq_line(&mut self) -> bool {
+        self.run_vdp(self.at(-INT_SEEN));
+        self.vdp.irq()
+    }
+
     fn write_io_ctrl(&mut self, v: u8) {
         // TH rising on either port latches the H counter (the light gun's mechanism; FluBBa's
         // test: 0 -> 1 latches, 1 -> 0 does not).
         let (a0, b0) = Self::th_levels(self.io_ctrl);
         let (a1, b1) = Self::th_levels(v);
         if (!a0 && a1) || (!b0 && b1) {
-            self.vdp.h_latch = Vdp::h_counter_at(self.line_cycle);
+            self.vdp.h_latch = Vdp::h_count(self.vpos);
         }
         self.io_ctrl = v;
     }
@@ -282,6 +352,7 @@ impl Z80Bus for Bus {
     }
 
     fn port_in(&mut self, port: u16) -> u8 {
+        self.run_vdp(self.at(IN_AT));
         let p = port as u8;
         if self.system == System::Gg && p <= 0x06 {
             return if p == 0 { self.gg_port0() } else { self.gg_regs[p as usize] };
@@ -305,6 +376,7 @@ impl Z80Bus for Bus {
     }
 
     fn port_out(&mut self, port: u16, v: u8) {
+        self.run_vdp(self.at(OUT_AT));
         let p = port as u8;
         if self.system == System::Gg && p <= 0x06 {
             if p == 6 {
@@ -345,26 +417,7 @@ impl Z80Bus for Bus {
             }
         }
         self.psg.run(t);
-        let before = self.line_cycle;
-        self.line_cycle += t;
-        if before < IRQ_CYCLE && self.line_cycle >= IRQ_CYCLE {
-            self.vdp.irq_point();
-        }
-        if self.line_cycle >= CYCLES_PER_LINE {
-            self.line_cycle -= CYCLES_PER_LINE;
-            self.csync = (self.csync + 1) & 0xFFF;
-            if self.vdp.end_line() {
-                self.frame_done = true;
-            }
-            if self.line_cycle >= FLAG_CYCLE {
-                self.vdp.flag_point();
-            }
-        } else if before < FLAG_CYCLE && self.line_cycle >= FLAG_CYCLE {
-            self.vdp.flag_point();
-        }
-        if self.line_cycle >= self.vdp.col_cycle {
-            self.vdp.collision_point();
-        }
+        self.run_vdp(self.at(0).saturating_sub(LAG));
     }
 }
 

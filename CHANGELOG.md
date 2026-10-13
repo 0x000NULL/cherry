@@ -16,3 +16,5 @@ Cherry's first release will be v1.0.0 (no public release before it).
 - Battery saves, one per game, with a backup kept before the first write after a state load;
   save states with pictures, slot 9 the resume point; rewind and fast-forward.
 - cherry-ffi for the Fruit Basket iOS and Android apps (docs/ffi-v1.3.md).
+- The VDP timed to the CPU cycle (FluBBa's SMS VDP Test passes 55 of 55). Save states made
+  before this change (state version 4 and older) no longer load.
