@@ -1,0 +1,38 @@
+# M8's generic play from power-on (Master System): button 1 taps to get through the title and
+# menus and to act, button 2 taps (jump / fire / confirm), right held most of the time with some
+# up and down. Never Pause (an NMI that pauses the game). Shots reviewed in tools/review/m8.
+
+[[step]]
+at = 300
+buttons = ["B1"]
+frames = 4
+every = 40
+until = 5400
+
+[[step]]
+at = 320
+buttons = ["B2"]
+frames = 8
+every = 25
+until = 5400
+
+[[step]]
+at = 600
+buttons = ["RIGHT"]
+frames = 200
+every = 260
+until = 5400
+
+[[step]]
+at = 800
+buttons = ["UP"]
+frames = 20
+every = 520
+until = 5400
+
+[[step]]
+at = 1060
+buttons = ["DOWN"]
+frames = 20
+every = 520
+until = 5400

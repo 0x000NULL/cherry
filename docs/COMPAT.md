@@ -4,14 +4,13 @@ Every test and title checked, with its result. Each failure states its cause. Go
 `tests/golden.toml` (test ROMs) and `tests/compat.toml` (titles, with xxh3 frame checkpoints); a
 golden is pinned only after its PNG has been reviewed.
 
-**Summary (2026-10-12, M2 done):** the Z80 passes every SingleStepTests case and both
-exercisers. FluBBa's SMS VDP Test: 50 of 55 checks pass; the five left are cycle-exact H count
-measurements of the IRQs and the INT, COL and OVR flags (below). Cherry's own vdptest.sms passes
-all 7 of its checks.
-All eight exit titles load (sha1, header, system) and run. The M2 goldens are pinned (reviewed
-and approved): hello, vdptest, FluBBa's three pages (misc and sprites marked to change at
-M7) and the Alex Kidd, Sonic (SMS) and Sonic (GG) title screens. Micro Machines needs the Codemasters mapper
-(M5) and shows a blank screen.
+**Summary (2026-10-12, M8):** the Z80 passes every SingleStepTests case and both exercisers.
+FluBBa's SMS VDP Test passes 55 of 55 in NTSC and in PAL; enik2's Game Gear build passes 55 of 55
+on Cherry's Game Gear (the 2-ASIC model; the 1-ASIC Game Gear is not emulated: "Game Gear VDP
+Test"). Cherry's own vdptest.sms passes 7 of 7, psgtest.sms plays 440 Hz. All eight exit titles
+reach their reviewed in-play checkpoints ("Titles"), play on from power-on with a scripted pad
+("Per title (M8)") and run far above full speed ("Speed (M8)"). Not emulated: the SG-1000 and the
+TMS9918 legacy modes, the Korean mappers, the 1-ASIC Game Gear ("Known differences").
 
 ## Z80
 
@@ -264,3 +263,59 @@ M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
 | Sonic The Hedgehog (Japan, USA) | GG | 2408, region 6 | title screen |
 | Columns (Rev 2) | GG | 2201, region 6 | title screen |
 | Shining Force: The Sword of Hajya | GG | 2524, region 7 | intro text |
+
+### Per title (M8)
+
+Each title was played from power-on with a generic scripted pad for 5400 frames (90 s;
+`cherry-test <cart> --frames 5400 --input tests/inputs/m8-play.toml --shots 1800,3600`, the Game
+Gear titles with `m8-play-gg.toml`, which adds START early) and the shots reviewed
+(tools/review/m8, gitignored), on top of the scripted checkpoints above. No title has a per-game
+hack. The machine each runs as comes from its file name and header (COMPAT "Region", "TV
+system").
+
+| Title | Runs as | Plays (checkpoints and the M8 run) | Leans on | Open |
+|---|---|---|---|---|
+| Alex Kidd in Miracle World | SMS, export, NTSC | level 1: walking, jumping, punching (checkpoint @1300); the generic pad stalls against a wall | scrolling, sprites | none known |
+| Sonic The Hedgehog (SMS) | SMS, export, NTSC | Green Hill act 1 (@1400); the M8 run loses its lives, GAME OVER, and plays again from the title | the line interrupt (the status bar), scrolling with the locks | none known |
+| Phantasy Star (Rev A) | SMS, export, NTSC | the field menu's SAVE, a power cycle and CONTINUE (compat.rs, battery RAM); the M8 run walks the town, opens the menus, names a save, passes through scene fades | battery RAM, the 4 Mbit Sega mapper | the 3D dungeons are not reached by any script: hand-play |
+| Phantasy Star (Japan) | SMS, **Japan** (by the name), NTSC, **FM** | Camineet with the YM2413 music (audio.rs; the listening pass, M4) | the FM unit, the region from the file name (its header says export) | none known |
+| Wonder Boy III: The Dragon's Trap | SMS, export, NTSC | NEW GAME and the opening castle (@1800); the M8 run enters the password screen through CONTINUE | scrolling, sprites; passwords (no battery on the US version) | entering a real password: hand-play (optional) |
+| Micro Machines | SMS, export, **PAL** (by the name) | the Powerboats qualifying race (@3000, PAL); the generic pad stops at the character select | the Codemasters mapper, the 224-line mode | speed and music tempo at 50 Hz: hand-play |
+| Sonic The Hedgehog (GG) | Game Gear | Green Hill act 1 (@2100); the M8 run plays on through the act, losing lives | the GG window, the GG's own VDP timing | none known |
+| Columns | Game Gear | a game under way (@1800); the M8 run starts a game, which the generic pad's START then pauses | the GG's 12-bit colour | none known |
+| Shining Force: The Sword of Hajya | Game Gear | not an exit checkpoint (the Game Gear exit pick is Columns); the M8 run plays the intro and walks the first town | the GG window, larger ROM | none known |
+
+## Speed (M8)
+
+`scripts/bench-m8.sh ROMS` builds `--profile dist` and runs `cherry --bench` on each exit title,
+best of two runs, from power-on to its compat checkpoint frame with its compat input script,
+checking the frame hash (the reviewed checkpoint's) on every run. Gate: p99 <= 16.7 ms and fps >=
+the machine's own rate (59.92, or 49.70 for Micro Machines in PAL). On the Windows workstation
+(2026-10-12, 916559e) all eight pass; the Apple Silicon (A18 Pro) run is separate:
+
+| Title | Frame | Hash | fps (best) | p99 |
+|---|---|---|---|---|
+| Alex Kidd in Miracle World | 1300 | a79343c3682dc719 | 2145 | 0.58 ms |
+| Sonic The Hedgehog (SMS) | 1400 | 0bf7a7ae38b23297 | 2054 | 0.61 ms |
+| Phantasy Star | 4200 | 354661437ce405e9 | 2146 | 0.58 ms |
+| Phantasy Star (Japan), FM | 3000 | a394995a4cfc8312 | 1770 | 0.68 ms |
+| Wonder Boy III | 1800 | 9056c03820b868a5 | 2155 | 0.56 ms |
+| Micro Machines (PAL) | 3000 | a7b3fa538bbdc7f4 | 1763 | 0.84 ms |
+| Sonic The Hedgehog (GG) | 2100 | 3e7e0a597cf7b7ab | 2031 | 0.61 ms |
+| Columns | 1800 | 735759c9cfba5d01 | 2158 | 0.52 ms |
+
+Phantasy Star (Japan)'s run ends on the same picture as Phantasy Star's CONTINUE shot (Alis in
+Camineet, no text on screen): the same hash.
+
+## Known differences
+
+What Cherry does not do, with the cause. None of these shows in the exit titles.
+
+| Area | Cherry | Cause |
+|---|---|---|
+| SG-1000, TMS9918 legacy modes (Graphics I / II, Text, Multicolor, TMS sprites) | not emulated: `.sg` / `.sc` carts load and run as a Master System cart, with a blank picture in a legacy mode | after v1.0 (2026-10-12): no SG-1000 carts in the test library, and the modes are new renderer work. A Master System game that switches to a legacy mode shows nothing in it |
+| Korean (MSX-style) and other mappers | the Sega and Codemasters mappers only | no exit title needs one ("Titles") |
+| The 1-ASIC Game Gear | Cherry's Game Gear is the 2-ASIC model | "Game Gear VDP Test": its own timing differs a dot or so |
+| The HALT wake-up | 2 T between the VDP's IRQ and the Z80 beyond the documented sampling edge | fitted ("VDP timing"); a later source may move it into the IRQ's position instead |
+| The apps (cherry-ffi) run every cart NTSC | Micro Machines plays at 60 Hz in the apps, 50 Hz on the desktop | v1.0's choice (docs/ffi-v1.3.md "PAL") |
+
