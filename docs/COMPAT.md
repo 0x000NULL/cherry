@@ -291,7 +291,10 @@ system").
 best of two runs, from power-on to its compat checkpoint frame with its compat input script,
 checking the frame hash (the reviewed checkpoint's) on every run. Gate: p99 <= 16.7 ms and fps >=
 the machine's own rate (59.92, or 49.70 for Micro Machines in PAL). On the Windows workstation
-(2026-10-12, 916559e) all eight pass; the Apple Silicon (A18 Pro) run is separate:
+(2026-10-12, 916559e) all eight pass. **The M8 gate passed on Apple Silicon (A18 Pro, 2026-10-12,
+370c640):** 8 of 8, best of two under dist, every hash matching; p99 0.62-0.77 ms (Micro Machines
+in PAL 0.77 ms), 1580-2038 fps, the worst frame of any run 1.21 ms (on the
+Mac). The development PC's numbers:
 
 | Title | Frame | Hash | fps (best) | p99 |
 |---|---|---|---|---|

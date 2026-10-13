@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 — 2026-10-13
 
-Cherry's first release will be v1.0.0 (no public release before it).
+Cherry's first public release.
 
 - Master System, Mark III and Game Gear cartridges (`.sms`, `.gg`, a `.zip` holding one; copier
   headers dropped), with the Sega and Codemasters mappers and battery RAM. No BIOS, ever.

@@ -238,7 +238,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "cherry-core"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "bincode",
  "serde",
@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "cherry-ffi"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "cherry-core",
  "cherry-test",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "cherry-frontend"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "basket-app",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "cherry-test"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "cherry-core",
