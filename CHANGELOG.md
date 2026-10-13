@@ -18,4 +18,4 @@ Cherry's first release will be v1.0.0 (no public release before it).
 - cherry-ffi for the Fruit Basket iOS and Android apps (docs/ffi-v1.3.md).
 - PAL (50 Hz) for European Master System games, by the file name or Settings › TV system.
 - The VDP timed to the CPU cycle (FluBBa's SMS VDP Test passes 55 of 55). Save states made
-  before this change (state version 4 and older) no longer load.
+  by earlier builds (state version 5 and older) no longer load.

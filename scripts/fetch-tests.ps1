@@ -8,6 +8,9 @@
     SHA-256 checked -> $CHERRY_TESTS_DIR/zex
   - FluBBa's SMS VDP Test v1.31 (no licence stated; fetched from its author's host on SMS Power!,
     never redistributed), SHA-256 checked -> $CHERRY_TESTS_DIR/flubba/VDPTEST.sms
+  - enik2's Game Gear build of it (2019-07-20; no licence stated; fetched from its author's post
+    on the SMS Power! forums, never redistributed), SHA-256 checked
+    -> $CHERRY_TESTS_DIR/enik2/VDPTEST_GG.sms
 
 .PARAMETER TestsDir
   Defaults to $env:CHERRY_TESTS_DIR, else <repo>/tools/tests.
@@ -76,6 +79,27 @@ if ((Test-Path $vdpPin) -and ((Get-Content $vdpPin -TotalCount 1).Trim() -eq $vd
     Remove-Item -Recurse -Force $x, $zip
     Set-Content -Path $vdpPin -Value $vdpSha -NoNewline
     Write-Host 'SMS VDP Test: 1.31'
+}
+
+$ggUrl = 'https://www.smspower.org/forums/download.php?id=15228'
+$ggSha = 'cbda1ec3ad4d2ad9acc7235fd578d350efd034f7588d26234363a63c1419dd7f'
+$ggDir = Join-Path $TestsDir 'enik2'
+$ggPin = Join-Path $ggDir '.pin'
+if ((Test-Path $ggPin) -and ((Get-Content $ggPin -TotalCount 1).Trim() -eq $ggSha)) {
+    Write-Host 'GG VDP Test: cached'
+} else {
+    $zip = Join-Path ([System.IO.Path]::GetTempPath()) "cherry-ggvdptest-$PID.zip"
+    Invoke-WebRequest -Uri $ggUrl -OutFile $zip -UseBasicParsing -UserAgent 'Mozilla/5.0'
+    $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($got -ne $ggSha) { Remove-Item $zip; throw "GG VDP Test: checksum mismatch ($got)" }
+    if (Test-Path $ggDir) { Remove-Item -Recurse -Force $ggDir }
+    $x = Join-Path ([System.IO.Path]::GetTempPath()) "cherry-ggvdptest-$PID"
+    Expand-Archive -Path $zip -DestinationPath $x
+    New-Item -ItemType Directory -Force $ggDir | Out-Null
+    Copy-Item (Join-Path $x 'VDPTEST_GG.sms') $ggDir
+    Remove-Item -Recurse -Force $x, $zip
+    Set-Content -Path $ggPin -Value $ggSha -NoNewline
+    Write-Host 'GG VDP Test: 2019-07-20'
 }
 
 Write-Host ""

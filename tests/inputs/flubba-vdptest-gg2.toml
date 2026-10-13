@@ -1,0 +1,28 @@
+# enik2's Game Gear build of FluBBa's SMS VDP Test: DOWN to the menu's GG 2 ASIC entry, B1,
+# then a button per results page (as flubba-vdptest.toml, 180 frames later: this build's menu
+# appears at about frame 170). Used by gg_vdp_test.rs.
+
+[[step]]
+at = 220
+buttons = ["DOWN"]
+frames = 5
+
+[[step]]
+at = 240
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 780
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 1580
+buttons = ["B1"]
+frames = 5
+
+[[step]]
+at = 2380
+buttons = ["B1"]
+frames = 5

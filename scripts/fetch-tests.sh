@@ -9,6 +9,8 @@
 #   SHA-256 checked, into <tests dir>/zex.
 # - FluBBa's SMS VDP Test v1.31 (no licence stated; fetched from its author's host on SMS Power!,
 #   never redistributed), SHA-256 checked, into <tests dir>/flubba/VDPTEST.sms.
+# - enik2's Game Gear build of it (2019-07-20; no licence stated; fetched from its author's post on
+#   the SMS Power! forums, never redistributed), SHA-256 checked, into <tests dir>/enik2/VDPTEST_GG.sms.
 set -eu
 DIR="$1"
 mkdir -p "$DIR"
@@ -54,4 +56,20 @@ else
     rm -rf "$tmp"
     echo "$VDPTEST_SHA" > "$DIR/flubba/.pin"
     echo "SMS VDP Test: 1.31"
+fi
+
+GGTEST_URL='https://www.smspower.org/forums/download.php?id=15228'
+GGTEST_SHA=cbda1ec3ad4d2ad9acc7235fd578d350efd034f7588d26234363a63c1419dd7f
+if [ -f "$DIR/enik2/.pin" ] && [ "$(cat "$DIR/enik2/.pin")" = "$GGTEST_SHA" ]; then
+    echo "GG VDP Test: cached"
+else
+    tmp="$(mktemp -d)"
+    curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$tmp/ggtest.zip" "$GGTEST_URL"
+    echo "$GGTEST_SHA  $tmp/ggtest.zip" | sha256sum -c --quiet - || { echo "GG VDP Test: checksum mismatch" >&2; exit 1; }
+    rm -rf "$DIR/enik2"
+    mkdir -p "$DIR/enik2"
+    unzip -q -j "$tmp/ggtest.zip" VDPTEST_GG.sms -d "$DIR/enik2"
+    rm -rf "$tmp"
+    echo "$GGTEST_SHA" > "$DIR/enik2/.pin"
+    echo "GG VDP Test: 2019-07-20"
 fi

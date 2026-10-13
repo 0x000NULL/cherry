@@ -15,7 +15,7 @@ use crate::cart::{Cart, Mapper, Region, System};
 use crate::cpu::z80::Z80Bus;
 use crate::opll::Opll;
 use crate::psg::Psg;
-use crate::vdp::{Chip, FLAG_POS, FRAME_IRQ_POS, LINE_IRQ_POS, LINE_SUB, SUB, Vdp};
+use crate::vdp::{Chip, LINE_SUB, SUB, Vdp};
 
 // Where the Z80 meets the VDP, in [`SUB`] units (half a master clock; 30 a CPU cycle) from the
 // moment Cherry's Z80 makes an I/O access (3 T into the 4-T I/O cycle: T3's rising edge).
@@ -29,8 +29,6 @@ const OUT_AT: i32 = -15;
 /// samples /INT at the rising edge of the last T-state (1 T), plus the 2 T the VDP's /INT output
 /// takes to reach it.
 const INT_SEEN: i32 = 3 * SUB as i32;
-/// The VDP's phase against the CPU clock: its line starts this far after a CPU cycle's start.
-const VDP_PHASE: i64 = 6;
 /// How far the VDP runs behind the CPU between accesses, so that an access sampled earlier than
 /// its call still finds the VDP before that point.
 const LAG: u64 = 4 * SUB as u64;
@@ -282,7 +280,7 @@ impl Bus {
     /// The CPU's time `d` units after now, on the VDP's clock.
     #[inline(always)]
     fn at(&self, d: i32) -> u64 {
-        (self.cycles * SUB as u64).saturating_add_signed(d as i64 - VDP_PHASE)
+        (self.cycles * SUB as u64).saturating_add_signed(d as i64 - self.vdp.timing.phase as i64)
     }
 
     /// Runs the VDP to `t` ([`SUB`] units), firing its line events in order: the INT and OVR
@@ -294,21 +292,25 @@ impl Bus {
         }
         let mut d = t - self.vdp_time;
         self.vdp_time = t;
+        let tm = self.vdp.timing;
         while d > 0 {
             let a = self.vpos;
             let b = a + d.min((LINE_SUB - a) as u64) as u32;
             d -= (b - a) as u64;
-            if a < FLAG_POS && FLAG_POS <= b {
+            if a < tm.flags && tm.flags <= b {
                 self.vdp.flag_point();
             }
             let col = self.vdp.col_pos;
             if a < col && col <= b {
                 self.vdp.collision_point();
             }
-            if a < FRAME_IRQ_POS && FRAME_IRQ_POS <= b {
+            if a < tm.x_latch && tm.x_latch <= b {
+                self.vdp.x_scroll = self.vdp.regs[8];
+            }
+            if a < tm.frame_irq && tm.frame_irq <= b {
                 self.vdp.frame_irq_point();
             }
-            if a < LINE_IRQ_POS && LINE_IRQ_POS <= b {
+            if a < tm.line_irq && tm.line_irq <= b {
                 self.vdp.line_irq_point();
             }
             self.vpos = b;
@@ -317,6 +319,10 @@ impl Bus {
                 self.csync = (self.csync + 1) & 0xFFF;
                 if self.vdp.end_line() {
                     self.frame_done = true;
+                }
+                if tm.flags == 0 {
+                    // flags at the step itself (the Game Gear): with the new line
+                    self.vdp.flag_point();
                 }
             }
         }
@@ -334,7 +340,7 @@ impl Bus {
         let (a0, b0) = Self::th_levels(self.io_ctrl);
         let (a1, b1) = Self::th_levels(v);
         if (!a0 && a1) || (!b0 && b1) {
-            self.vdp.h_latch = Vdp::h_count(self.vpos);
+            self.vdp.h_latch = self.vdp.h_count(self.vpos);
         }
         self.io_ctrl = v;
     }
@@ -359,7 +365,7 @@ impl Z80Bus for Bus {
         }
         match p & 0xC1 {
             0x00 | 0x01 => 0xFF,
-            0x40 => self.vdp.v_counter(),
+            0x40 => self.vdp.v_counter_at(self.vpos),
             0x41 => self.vdp.h_latch,
             0x80 => self.vdp.read_data(),
             0x81 => self.vdp.read_status(),

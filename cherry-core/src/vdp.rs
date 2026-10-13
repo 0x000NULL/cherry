@@ -33,20 +33,84 @@ pub const DOT: u32 = 20;
 /// A line in [`SUB`] units (342 dots).
 pub const LINE_SUB: u32 = CYCLES_PER_LINE * SUB;
 
-// The line's events, in units after the V counter's step (Cherry's line start), which is on H
-// count F4h's second dot (dot 319 of 0-341 counting from H count 00h). FluBBa's SMS VDP Test
-// measures them to the H count (its readme: the IRQs at F3h, the flags at F5h); the dot within
-// the count and the CPU's sampling points (bus.rs) were fitted to its 55 checks (COMPAT "VDP
-// timing").
-const LINE_START_DOT: u32 = 319;
-/// The frame IRQ: F3h's second dot, two dots before the step.
-pub const FRAME_IRQ_POS: u32 = LINE_SUB - 2 * DOT;
-/// The line IRQ: a dot later, F4h's first.
-pub const LINE_IRQ_POS: u32 = LINE_SUB - DOT;
-/// The INT and OVR flags: F5h's first dot, a dot after the step.
-pub const FLAG_POS: u32 = DOT;
-/// A collision at pixel x is seen at dot COL_DOT + x after the step (FluBBa: X 83h at 47h).
-const COL_DOT: u32 = 36;
+/// Where a chip's line events fall, in units after the V counter's step (Cherry's line start),
+/// and the chip's phase against the CPU clock. Measured to the H count by FluBBa's SMS VDP Test
+/// (its readme: the IRQs at F3h, the flags at F5h) and enik2's Game Gear build (the step and the
+/// flags at F6h, the collision two counts later); the dot within each count, the phase and the
+/// CPU's sampling points (bus.rs) were fitted to their checks (COMPAT "VDP timing").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Timing {
+    /// The dot of the V counter's step (0-341, counting from H count 00h's first).
+    pub start_dot: u32,
+    pub frame_irq: u32,
+    pub line_irq: u32,
+    /// The INT and OVR flags.
+    pub flags: u32,
+    /// A collision at pixel x is seen at dot `col_dot + x` after the step.
+    pub col_dot: u32,
+    /// The line starts this many units into a CPU cycle.
+    pub phase: u32,
+    /// The V counter's visible change, units after the step (negative: before it).
+    pub v_shift: i32,
+    /// Register 8 (X scroll) is latched for the next line here, before the step.
+    pub x_latch: u32,
+}
+
+impl Timing {
+    /// The Master System's 315-5124 / 315-5246: the step on F4h's second dot, the frame IRQ on
+    /// F3h's second (two dots before), the line IRQ a dot later, the flags on F5h's first, the X
+    /// scroll latched on F3h's first dot (FluBBa's readme: between ZClock -18 and -17).
+    pub const SMS: Timing = Timing {
+        start_dot: 319,
+        frame_irq: LINE_SUB - 2 * DOT,
+        line_irq: LINE_SUB - DOT,
+        flags: DOT,
+        col_dot: 36,
+        phase: 6,
+        v_shift: 0,
+        x_latch: LINE_SUB - 3 * DOT,
+    };
+
+    /// The Game Gear's (the original 2-ASIC model; enik2's measurements): the step on F6h's
+    /// second dot, the V counter's visible change two-thirds of a CPU cycle later, the flags at
+    /// the step (F6h), the frame IRQ on F5h's first dot, the line IRQ a dot later, a collision two
+    /// counts later than on a Master System (X 83h at 49h), the X scroll latched on F5h's first
+    /// dot (between F4h and F5h).
+    pub const GG: Timing = Timing {
+        start_dot: 323,
+        frame_irq: LINE_SUB - 4 * DOT,
+        line_irq: LINE_SUB - 3 * DOT,
+        flags: 0,
+        col_dot: 35,
+        phase: 0,
+        v_shift: 20,
+        x_latch: LINE_SUB - 3 * DOT,
+    };
+
+    /// A timing from dots counted from H count 00h's first (0-341): the step, the frame IRQ, the
+    /// line IRQ, the flags; an IRQ at the step itself comes at the line's end, before it.
+    pub fn from_dots(start: u32, frame_irq: u32, line_irq: u32, flags: u32, col_dot: u32, phase: u32) -> Timing {
+        let irq = |d: u32| ((d + 341 - start) % 342 + 1) * DOT;
+        Timing {
+            start_dot: start,
+            frame_irq: irq(frame_irq),
+            line_irq: irq(line_irq),
+            flags: ((flags + 342 - start) % 342) * DOT,
+            col_dot,
+            phase,
+            v_shift: 0,
+            x_latch: LINE_SUB - 3 * DOT,
+        }
+    }
+
+    pub fn for_chip(chip: Chip) -> Timing {
+        match chip {
+            Chip::Gg => Timing::GG,
+            _ => Timing::SMS,
+        }
+    }
+}
+
 /// The Game Gear's window into the 256x192 picture.
 pub const GG_X: usize = 48;
 pub const GG_Y: usize = 24;
@@ -56,6 +120,9 @@ pub const GG_H: usize = 144;
 #[derive(Clone)]
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct Vdp {
+    /// The chip's line timing (not saved: it follows the chip; `Sms::load_state` restores it).
+    #[cfg_attr(feature = "savestate", serde(skip, default = "sms_timing"))]
+    pub timing: Timing,
     pub chip: Chip,
     pub pal: bool,
     pub regs: [u8; 16],
@@ -85,6 +152,8 @@ pub struct Vdp {
     vscroll: u8,
     /// The H counter latched by TH.
     pub h_latch: u8,
+    /// Register 8 (X scroll) as latched for the next line at [`Timing::x_latch`].
+    pub x_scroll: u8,
     /// The picture: 0x00RRGGBB, `WIDTH` wide, `height()` lines used.
     /// (Kept in save states: a loaded state shows its own picture.)
     pub fb: Vec<u32>,
@@ -95,6 +164,7 @@ pub struct Vdp {
 impl Vdp {
     pub fn new(chip: Chip, pal: bool) -> Self {
         Vdp {
+            timing: Timing::for_chip(chip),
             chip,
             pal,
             regs: [0; 16],
@@ -115,6 +185,7 @@ impl Vdp {
             line: 0,
             vscroll: 0,
             h_latch: 0,
+            x_scroll: 0,
             fb: vec![0; WIDTH * MAX_HEIGHT],
             frame_height: 192,
         }
@@ -144,7 +215,25 @@ impl Vdp {
 
     /// The V counter for the current line (MacDonald's tables).
     pub fn v_counter(&self) -> u8 {
-        let l = self.line;
+        self.v_counter_of(self.line)
+    }
+
+    /// The V counter `pos` units into the line: the line's, or (with [`Timing::v_shift`]) the
+    /// one before it until the shifted change, or the next after it.
+    pub fn v_counter_at(&self, pos: u32) -> u8 {
+        let sh = self.timing.v_shift;
+        let n = self.lines_per_frame();
+        let l = if sh > 0 && (pos as i32) < sh {
+            (self.line + n - 1) % n
+        } else if sh < 0 && pos as i32 >= LINE_SUB as i32 + sh {
+            (self.line + 1) % n
+        } else {
+            self.line
+        };
+        self.v_counter_of(l)
+    }
+
+    fn v_counter_of(&self, l: u16) -> u8 {
         let h = self.height();
         let v = match (self.pal, h) {
             (false, 192) if l > 0xDA => l - 6,
@@ -162,8 +251,8 @@ impl Vdp {
     /// counter steps. The counter runs 00h-93h then E9h-FFh, a count every two dots (342 dots a
     /// line); the V counter steps at F4h (FluBBa's SMS VDP Test readme and its HCounterValues
     /// table, measured on an SMS).
-    pub fn h_count(pos: u32) -> u8 {
-        let v = ((LINE_START_DOT + pos / DOT) / 2) % 171;
+    pub fn h_count(&self, pos: u32) -> u8 {
+        let v = ((self.timing.start_dot + pos / DOT) / 2) % 171;
         (if v > 0x93 { v + (0xE9 - 0x94) } else { v }) as u8
     }
 
@@ -238,7 +327,7 @@ impl Vdp {
 
     // --- timing ---------------------------------------------------------------------------------
 
-    /// [`LINE_IRQ_POS`], a dot before the V counter steps into the next line: the line counter
+    /// [`Timing::line_irq`], before the V counter steps into the next line: the line counter
     /// runs for that line (decremented entering lines 0..=height, reloaded entering the others;
     /// an underflow raises the line interrupt, so a handler reads the V counter of the line it
     /// fired for: FluBBa's test).
@@ -258,7 +347,7 @@ impl Vdp {
         }
     }
 
-    /// [`FRAME_IRQ_POS`], two dots before the step: entering line height + 1 (C1h at 192 lines)
+    /// [`Timing::frame_irq`], before the step: entering line height + 1 (C1h at 192 lines)
     /// raises the frame interrupt (its handler reads V count C1h: FluBBa's test).
     pub fn frame_irq_point(&mut self) {
         let h = self.height();
@@ -269,8 +358,7 @@ impl Vdp {
         }
     }
 
-    /// [`FLAG_POS`], H count F5h, a dot into the new line: the INT and OVR status flags (FluBBa's
-    /// readme).
+    /// [`Timing::flags`], just into the new line: the INT and OVR status flags (FluBBa's readme).
     pub fn flag_point(&mut self) {
         if self.ovr_due {
             self.ovr_due = false;
@@ -291,7 +379,7 @@ impl Vdp {
     }
 
     /// H count F4h: the V counter steps into the next line, which is drawn now (the X scroll and
-    /// the sprites were latched just before, at F3h). Returns true on entering the first line
+    /// the sprites were latched just before, at [`Timing::x_latch`]). Returns true on entering the first line
     /// after the active display: the picture is complete (`run_frame` stops there).
     pub fn end_line(&mut self) -> bool {
         self.line += 1;
@@ -326,7 +414,7 @@ impl Vdp {
 
     fn set_collision(&mut self, x: Option<usize>) {
         if let Some(x) = x {
-            self.col_pos = (COL_DOT + x as u32) * DOT;
+            self.col_pos = (self.timing.col_dot + x as u32) * DOT;
         }
     }
 
@@ -427,7 +515,7 @@ impl Vdp {
         let mut bg = [0u8; WIDTH];
         let mut prio = [false; WIDTH];
         let h = self.height();
-        let hscroll = if self.regs[0] & 0x40 != 0 && y < 16 { 0 } else { self.regs[8] };
+        let hscroll = if self.regs[0] & 0x40 != 0 && y < 16 { 0 } else { self.x_scroll };
         let fine = (hscroll & 7) as usize;
         let nt = if h == 192 { ((self.regs[2] as usize) & 0x0E) << 10 } else { (((self.regs[2] as usize) & 0x0C) << 10) | 0x0700 };
         let wrap = if h == 192 { 224 } else { 256 };
@@ -464,4 +552,9 @@ impl Vdp {
         }
         self.fb[y * WIDTH..(y + 1) * WIDTH].copy_from_slice(row);
     }
+}
+
+#[cfg(feature = "savestate")]
+fn sms_timing() -> Timing {
+    Timing::SMS
 }

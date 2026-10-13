@@ -30,7 +30,7 @@ pub const SCREEN_H: usize = 224;
 /// The layout of [`Sms::save_state`]'s bytes, which carry no version of their own: the frontend's
 /// slot header and cherry-ffi's state header record this number. Raise it whenever the machine's
 /// serialized structures change, so older states are refused, not misread.
-pub const STATE_VERSION: u32 = 5;
+pub const STATE_VERSION: u32 = 6;
 
 #[derive(Clone)]
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
@@ -207,6 +207,7 @@ impl Sms {
             return Err(format!("a {:?} state, this cart runs as {:?}", b.system, self.bus.system));
         }
         s.bus.rom = std::mem::take(&mut self.bus.rom);
+        s.bus.vdp.timing = self.bus.vdp.timing;
         s.bus.remap();
         *self = s;
         Ok(())

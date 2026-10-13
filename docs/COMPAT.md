@@ -116,6 +116,7 @@ closest to the Z80's documented points):
 | an OUT takes effect (TH latch, VDP writes) | at Tw's falling edge, half a T before an IN's point |
 | the IRQ reaches the Z80 | 2 T after it is raised: an instruction must end 3 T after the IRQ to see it (1 T for the Z80's sampling edge) |
 | the VDP's phase | 3 master clocks into a CPU cycle (4 passes too) |
+| X scroll latched (for the next line) | F3h's first dot: FluBBa's readme, "between ZClock -18 and -17" (sourced, not fitted: no SMS check measures it) |
 
 The search (V counter dot, each IRQ's dot from F3h's first to F5h's second, the flags' dot, the IN
 and OUT points from T1 to T3's falling edge, the IRQ delay from 0 to 2 T, the phase) found several
@@ -125,6 +126,36 @@ move the IRQs a dot or two later with a shorter delay (for example the frame IRQ
 dot, the line IRQ at the step, 1 T); nothing in the test separates a later IRQ from a slower /INT.
 Cherry keeps the set with the IRQs nearest F3h, where FluBBa's readme puts them. Speed cost: about
 11% of the core's (Sonic, 42.6x to 37.8x full speed on the workstation).
+
+**The Game Gear** (2-ASIC; `vdp::Timing::GG`). Sourced from enik2's measurements (his readme in
+the diff): the V counter changes on F6h's second dot, the INT and OVR flags at the same moment, a
+collision at X 83h is seen at H count 49h (two counts later than on an SMS), the X scroll is
+latched between F4h and F5h. Fitted, by the same search against his checks: the step itself on
+F6h's second dot with the flags there (dot 323), the V counter's visible change a dot after it
+(a dot later than his readme's figure: check 25 passes only so, with the IN's sampling point),
+the frame IRQ on F5h's first dot and the line IRQ a dot later (the test passes with the frame IRQ
+anywhere on dots 318-321 and the line IRQ on 319-323: the middles are kept; his readme leaves the
+GG's IRQ H counts unregistered), the collision at dot 35 + x after the step (the only value
+passing 52), the X scroll latched on F5h's first dot (the only one keeping the column straight),
+the phase 0. The CPU's sampling points are the Master System's: it is the same Z80.
+
+## Game Gear VDP Test (enik2's build of FluBBa's, 2019-07-20)
+
+`cherry-test/tests/gg_vdp_test.rs` runs its menu's "GG 2 ASIC VDP SMS Mode Test" on Cherry's Game
+Gear (the cart forced to a GG; `tests/inputs/flubba-vdptest-gg2.toml`, starting at frame 220: this
+build's menu appears at about 170), reads the same 55 result bytes as vdp_test.rs, and checks its
+last page, "Testing X-Scroll latchtime / Column should be straight", by finding the column's
+left edge on every line (register 8 is written at H count F4h and F5h on each line; the column
+stays straight only with the latch between them). **55 / 55 pass, the column is straight**;
+`KNOWN_FAILING` is empty.
+
+Cherry's Game Gear is the original **2-ASIC** model. The menu's "GG 1 ASIC" entry (the later
+single-chip Game Gear, whose V counter changes a dot earlier and whose IRQs come at other H counts)
+fails 25, 32 and 34 on it: that model is not emulated.
+
+Before M7 the six GG-specific checks (25 VCounter chg time, 32 Frame IRQ HCount, 34 Line IRQ
+HCount, 35 VINT flag HCount, 52 Spr col correct HC, 60 Spr ovr correct HC) failed: the Game Gear
+ran the Master System's timing. No Game Gear title checkpoint moved with the change.
 
 ## Own test ROMs
 
