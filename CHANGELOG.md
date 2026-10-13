@@ -2,7 +2,9 @@
 
 ## v1.0.0 — 2026-10-13
 
-Cherry's first public release.
+Cherry's first public release: the desktop player on the Fruit Basket site and in launcher
+v1.4.0, and Cherry in the Fruit Basket apps (Android v0.6.0, iOS TestFlight 0.8.0; the apps run
+every cart at 60 Hz).
 
 - Master System, Mark III and Game Gear cartridges (`.sms`, `.gg`, a `.zip` holding one; copier
   headers dropped), with the Sega and Codemasters mappers and battery RAM. No BIOS, ever.

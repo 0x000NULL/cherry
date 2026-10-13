@@ -4,7 +4,7 @@ Every test and title checked, with its result. Each failure states its cause. Go
 `tests/golden.toml` (test ROMs) and `tests/compat.toml` (titles, with xxh3 frame checkpoints); a
 golden is pinned only after its PNG has been reviewed.
 
-**Summary (2026-10-12, M8):** the Z80 passes every SingleStepTests case and both exercisers.
+**Shipped as v1.0.0 (2026-10-13).** **Summary (M8):** the Z80 passes every SingleStepTests case and both exercisers.
 FluBBa's SMS VDP Test passes 55 of 55 in NTSC and in PAL; enik2's Game Gear build passes 55 of 55
 on Cherry's Game Gear (the 2-ASIC model; the 1-ASIC Game Gear is not emulated: "Game Gear VDP
 Test"). Cherry's own vdptest.sms passes 7 of 7, psgtest.sms plays 440 Hz. All eight exit titles
