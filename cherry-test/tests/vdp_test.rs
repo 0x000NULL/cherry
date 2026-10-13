@@ -80,6 +80,16 @@ const FRAMES: u32 = 2600;
 
 #[test]
 fn flubba_sms_vdp_test() {
+    flubba(false);
+}
+
+/// The same in PAL (313 lines): "VCounter values" must find PAL.
+#[test]
+fn flubba_sms_vdp_test_pal() {
+    flubba(true);
+}
+
+fn flubba(pal: bool) {
     let Some(dir) = cherry_test::tests_dir() else {
         eprintln!("skip: CHERRY_TESTS_DIR unset");
         return;
@@ -90,7 +100,7 @@ fn flubba_sms_vdp_test() {
         eprintln!("skip: {} missing", p.display());
         return;
     }
-    let mut sms: Sms = cherry_test::open(&p).unwrap();
+    let mut sms = Sms::new(&cherry_test::load_cart(&p).unwrap(), pal);
     // Results not written stay NOT_RUN (zeroed RAM would read as a pass).
     sms.bus.ram[0x0900..0x0900 + 60].fill(NOT_RUN);
     // B1 on the menu's first entry ("SMS VDP Test"), then a button per results page: the sprite
@@ -101,8 +111,8 @@ fn flubba_sms_vdp_test() {
     let mut bad = Vec::new();
     for (n, name) in CHECKS {
         let r = sms.bus.ram[0x0900 + n - 1];
-        // "VCounter values" stores the standard it matched: 01h PAL, 02h NTSC (Cherry runs NTSC).
-        let pass = if n == 21 { r == 0x02 } else { r == 0 };
+        // "VCounter values" stores the standard it matched: 01h PAL, 02h NTSC.
+        let pass = if n == 21 { r == if pal { 0x01 } else { 0x02 } } else { r == 0 };
         let known = KNOWN_FAILING.contains(&n);
         report.push(format!("{n:2} {name:24} {r:02x} {}", if pass { "ok" } else { "ERROR" }));
         if pass == known {

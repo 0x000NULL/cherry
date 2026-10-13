@@ -82,9 +82,16 @@ pub fn load_cart(path: &Path) -> anyhow::Result<Cart> {
     Ok(cart)
 }
 
-/// Powers on a machine with the cart at `path` (NTSC).
+/// Whether the cart at `path` runs PAL: the file name's rule ([`cherry_core::cart::pal_from_name`],
+/// the frontend's TV system Auto; COMPAT "TV system").
+pub fn is_pal(path: &Path, cart: &Cart) -> bool {
+    cherry_core::cart::pal_from_name(&path.file_name().unwrap_or_default().to_string_lossy(), cart.system)
+}
+
+/// Powers on a machine with the cart at `path`, NTSC or PAL by its file name ([`is_pal`]).
 pub fn open(path: &Path) -> anyhow::Result<Sms> {
-    Ok(Sms::new(&load_cart(path)?, false))
+    let cart = load_cart(path)?;
+    Ok(Sms::new(&cart, is_pal(path, &cart)))
 }
 
 /// Opens `path` and runs `frames` frames with no input.

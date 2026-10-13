@@ -68,6 +68,16 @@ pub fn load_cart(image: &Path, region: Option<Region>) -> Result<Cart> {
     Ok(cart)
 }
 
+/// The settings' overrides for the machine a cart boots: the region (`None`: the file name's
+/// tags, then the header; COMPAT "Region") and the TV system (`Some(true)` PAL, `Some(false)`
+/// NTSC, `None`: the file name's, cherry-core `pal_from_name`; COMPAT "TV system"). A Game Gear
+/// is always NTSC.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Boot {
+    pub region: Option<Region>,
+    pub pal: Option<bool>,
+}
+
 /// A game in the frontend: the machine, the cart it plays (kept for a power cycle), the host's
 /// buttons (re-applied after every reset and state load, CORE-ABI's rule (d)) and its last
 /// picture.
@@ -76,6 +86,8 @@ pub struct Console {
     /// The cart image.
     pub image: PathBuf,
     cart: Cart,
+    /// The machine runs PAL (313 lines, 50 Hz).
+    pal: bool,
     buttons: u16,
     frame: Vec<u32>,
     frame_w: usize,
@@ -83,22 +95,26 @@ pub struct Console {
 }
 
 impl Console {
-    pub fn new(cart: Cart, image: &Path) -> Console {
-        let mut sms = Sms::new(&cart, false);
+    pub fn new(cart: Cart, image: &Path, pal: bool) -> Console {
+        let pal = pal && cart.system != System::Gg;
+        let mut sms = Sms::new(&cart, pal);
         sms.set_audio_rate(crate::config::AUDIO_RATE);
-        let mut c = Console { sms, image: image.to_path_buf(), cart, buttons: 0, frame: Vec::new(), frame_w: 0, frame_h: 0 };
+        let mut c = Console { sms, image: image.to_path_buf(), cart, pal, buttons: 0, frame: Vec::new(), frame_w: 0, frame_h: 0 };
         c.refresh_frame();
         c
     }
 
-    /// Opens a cart image with the settings' region override.
-    pub fn open_with(image: &Path, region: Option<Region>) -> Result<Console> {
-        Ok(Console::new(load_cart(image, region)?, image))
+    /// Opens a cart image with the settings' overrides.
+    pub fn open_with(image: &Path, m: Boot) -> Result<Console> {
+        let cart = load_cart(image, m.region)?;
+        let name = image.file_name().unwrap_or_default().to_string_lossy();
+        let pal = m.pal.unwrap_or_else(|| cherry_core::cart::pal_from_name(&name, cart.system));
+        Ok(Console::new(cart, image, pal))
     }
 
-    /// Opens a cart image (the region from its name and header).
+    /// Opens a cart image (the region and TV system from its name and header).
     pub fn open(image: &Path) -> Result<Console> {
-        Console::open_with(image, None)
+        Console::open_with(image, Boot::default())
     }
 
     pub fn run_frame(&mut self) {
@@ -151,7 +167,7 @@ impl Console {
     pub fn reset(&mut self) -> Result<()> {
         let old = &self.sms.bus;
         let (ram, used, dirty) = (old.cart_ram.clone(), old.cart_ram_used, old.cart_ram_dirty);
-        self.sms = Sms::new(&self.cart, false);
+        self.sms = Sms::new(&self.cart, self.pal);
         self.sms.set_audio_rate(crate::config::AUDIO_RATE);
         self.sms.bus.cart_ram = ram;
         self.sms.bus.cart_ram_used = used;
@@ -511,7 +527,8 @@ pub mod tests {
         let dir = temp_dir("region");
         let jp = hello_in(&dir, "Hello (Japan).sms");
         assert_eq!(Console::open(&jp).unwrap().sms.bus.region, Region::Japan, "the name's tag");
-        assert_eq!(Console::open_with(&jp, Some(Region::Export)).unwrap().sms.bus.region, Region::Export, "the setting wins");
+        let export = Boot { region: Some(Region::Export), ..Boot::default() };
+        assert_eq!(Console::open_with(&jp, export).unwrap().sms.bus.region, Region::Export, "the setting wins");
         let _ = fs::remove_dir_all(&dir);
     }
 

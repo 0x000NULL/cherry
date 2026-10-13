@@ -37,6 +37,19 @@ or `(J)`, means Japan; `(Japan, USA)` does not decide), then the header's region
 4/6/7 export), else export. Many Japanese SMS carts carry export headers: Phantasy Star (Japan)
 says region 4.
 
+## TV system (M7)
+
+A Master System runs NTSC (262 lines, 59.92 Hz) or PAL (313 lines, 49.70 Hz; the V counter's PAL
+jumps, the PAL CPU clock 3.546893 MHz). Decided in this order: the frontend's setting (Settings ›
+System › TV system: NTSC or PAL), else **Auto**: PAL when every region tag in the file name is a
+PAL region (Europe, Australia, the European countries: `(Europe)`), NTSC otherwise: a name with
+USA, Japan, World, Korea or **Brazil** (PAL-M is 60 Hz, NTSC timing) in it, or no tag at all
+(cherry-core `cart::pal_from_name`; the rule since 2026-10-12). A Game Gear is always
+NTSC (its LCD runs at 60 Hz everywhere). compat.rs, `cherry-test` (`--tv ntsc|pal` overrides) and
+the frontend follow the same rule, so **Micro Machines (Europe) runs PAL**, as it shipped. The
+pause panel says `· PAL`. FluBBa's SMS VDP Test passes 55 / 55 in PAL too (vdp_test.rs runs it
+both ways; "VCounter values" finds PAL). cherry-ffi stays NTSC in v1.0 (docs/ffi-v1.3.md).
+
 ## Boot state
 
 No BIOS: `Sms::new` sets what the BIOS would leave. Documented: port 3E = ABh (SMS; "a SMS with
@@ -216,7 +229,7 @@ M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
 | Phantasy Star (Rev A) | SMS | 9500 v3, region 4 | title screen (START / CONTINUE) |
 | Phantasy Star (Japan), the M4 FM title | SMS | 9500 v0, region 4 (says export; the file name's "(JP)" makes it Japan) | runs |
 | Wonder Boy III: The Dragon's Trap | SMS | 7026, region 4 | runs |
-| Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5; runs since). M7 timing re-pin (reviewed): frame 3000 4b9b69495e843c1d, the same scene and boat, only the AI race order differs with the VDP timing model |
+| Micro Machines (Europe) | SMS | product 0, region 4 | blank: Codemasters mapper (M5; runs since). M7 timing re-pin (reviewed): frame 3000 4b9b69495e843c1d (NTSC), the same scene and boat, only the AI race order differs with the VDP timing model. Runs PAL since M7 ("TV system"): frame 3000 a7b3fa538bbdc7f4 (reviewed), the same qualifying race |
 | Sonic The Hedgehog (Japan, USA) | GG | 2408, region 6 | title screen |
 | Columns (Rev 2) | GG | 2201, region 6 | title screen |
 | Shining Force: The Sword of Hajya | GG | 2524, region 7 | intro text |

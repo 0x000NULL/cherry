@@ -36,6 +36,10 @@ The region comes from the file name ("(Japan)" plays on a Japanese console), the
 header; *Settings › System › Region* can force Japan or Export. A Japanese Master System has the
 FM sound unit, so games that support it (Phantasy Star (Japan), say) play their FM music.
 
+A game whose file name names only European regions ("(Europe)") plays at the 50 Hz of a European
+TV (PAL), the rest at 60 Hz (NTSC); *Settings › System › TV system* can force either. The Game
+Gear is always 60 Hz.
+
 ## The picture
 
 A Master System game is shown as on a TV: 256 x 224 at the console's 8:7 pixel shape, the usual

@@ -118,17 +118,19 @@ fn check(roms: &Path, ws: &Path, t: &Title, dump: Option<&Path>) -> Result<(), S
     if cart.system != want {
         return Err(format!("boots as {:?}, want {want:?}", cart.system));
     }
-    let mut sms = Sms::new(&cart, false);
+    // NTSC or PAL by the file name (Micro Machines (Europe) runs PAL)
+    let pal = cherry_test::is_pal(&path, &cart);
+    let mut sms = Sms::new(&cart, pal);
     let mut bad = Vec::new();
     play(&mut sms, ws, t.input.as_deref(), &t.shot, &t.name, dump, &mut bad)?;
     if let Some(pc) = &t.power_cycle {
         let ram = sms.save_ram().ok_or("the first run never used the battery RAM")?.to_vec();
-        let mut again = Sms::new(&cart, false);
+        let mut again = Sms::new(&cart, pal);
         again.load_save_ram(&ram);
         let name = format!("{}-power-cycle", t.name);
         let last = play(&mut again, ws, Some(&pc.input), &pc.shot, &name, dump, &mut bad)?;
         let frames = pc.shot.iter().map(|s| s.frame).max().unwrap_or(SMOKE_FRAMES);
-        let mut blank = Sms::new(&cart, false);
+        let mut blank = Sms::new(&cart, pal);
         run_frames(&mut blank, ws, &pc.input, frames)?;
         if last == Some(cherry_test::frame_hash(&blank)) {
             bad.push("the power-cycle run ends the same without the battery RAM".into());

@@ -15,7 +15,7 @@
 
 use crate::debug_ui::{Hotkey, HotkeyMap};
 use crate::input::bit;
-use crate::settings::{AudioMode, FfLimit, Pacing, PictureSize, RegionSetting, ResumeMode, ScreenFit, Settings};
+use crate::settings::{AudioMode, FfLimit, Pacing, PictureSize, RegionSetting, ResumeMode, ScreenFit, Settings, TvSetting};
 use crate::ui::canvas::{Canvas, Clip, round_rect_path, segs_to_path};
 use crate::ui::drawings::{self, Drawing, Geometry};
 use crate::ui::input::{Action, KeyMap, PadMap, UiInput, bindable, key_name, pad_button_name};
@@ -87,6 +87,7 @@ enum Item {
     RunAhead,
     Resume,
     Region,
+    Tv,
     LcdGrid,
 }
 
@@ -240,6 +241,7 @@ fn option_labels(item: Item, ctx: &SettingsCtx) -> Vec<String> {
         Item::RunAhead => s(&["Off", "1 frame", "2 frames"]),
         Item::Resume => s(&["Ask", "Always", "Off"]),
         Item::Region => s(&["Auto", "Japan", "Export"]),
+        Item::Tv => s(&["Auto", "NTSC", "PAL"]),
         Item::LcdGrid => s(&["Off", "On"]),
         Item::Device => {
             let mut v = vec!["Default".to_string()];
@@ -271,6 +273,7 @@ fn option_selected(item: Item, ctx: &SettingsCtx) -> Option<usize> {
         Item::RunAhead => Some(st.run_ahead.min(2) as usize),
         Item::Resume => Some(st.resume as usize),
         Item::Region => Some(st.region as usize),
+        Item::Tv => Some(st.tv as usize),
         Item::LcdGrid => Some(usize::from(st.lcd_grid)),
         Item::Autosave => match st.autosave_frames {
             60 => Some(0),
@@ -346,6 +349,7 @@ impl SettingsScreen {
                 v.extend([
                     Item::AddFolder,
                     Item::Region,
+                    Item::Tv,
                     Item::LcdGrid,
                     Item::Device,
                     Item::Audio,
@@ -467,6 +471,7 @@ impl SettingsScreen {
             Item::RunAhead => st.run_ahead = i.min(2) as u8,
             Item::Resume => st.resume = [ResumeMode::Ask, ResumeMode::Always, ResumeMode::Off][i.min(2)],
             Item::Region => st.region = [RegionSetting::Auto, RegionSetting::Japan, RegionSetting::Export][i.min(2)],
+            Item::Tv => st.tv = [TvSetting::Auto, TvSetting::Ntsc, TvSetting::Pal][i.min(2)],
             Item::LcdGrid => st.lcd_grid = i == 1,
             Item::Device => {
                 if i == 0 {
@@ -1317,8 +1322,19 @@ impl SettingsScreen {
         y = self.option_item(
             cv,
             ctx,
-            Item::LcdGrid,
+            Item::Tv,
             3,
+            "TV system",
+            "Auto: PAL (50 Hz) if the file name names only European regions, else NTSC (60 Hz). Game Gear: always 60 Hz.",
+            r,
+            y,
+            0,
+        );
+        y = self.option_item(
+            cv,
+            ctx,
+            Item::LcdGrid,
+            4,
             "Game Gear dot grid",
             "The Game Gear's screen shows its dots, at 3× and larger.",
             r,
@@ -1336,7 +1352,7 @@ impl SettingsScreen {
             cv,
             ctx,
             Item::Device,
-            4,
+            5,
             "Audio device",
             "Where the sound goes. Default follows the system's choice.",
             r,
@@ -1347,7 +1363,7 @@ impl SettingsScreen {
             cv,
             ctx,
             Item::Audio,
-            5,
+            6,
             "Audio",
             "On plays sound. Muted keeps the device open but plays silence. Off opens no device.",
             r,
@@ -1358,7 +1374,7 @@ impl SettingsScreen {
             cv,
             ctx,
             Item::Pacing,
-            6,
+            7,
             "Pacing",
             "Audio-clocked keeps sound and picture in step; wall clock ignores the sound buffer.",
             r,
@@ -1369,12 +1385,12 @@ impl SettingsScreen {
             "Normally the sound sets the pace. {} switches fast forward on and off; it runs up to this speed.",
             key_name(ctx.hotkeys.fast_forward)
         );
-        y = self.option_item(cv, ctx, Item::FfLimit, 7, "Fast-forward limit", &ff_desc, r, y, 1);
+        y = self.option_item(cv, ctx, Item::FfLimit, 8, "Fast-forward limit", &ff_desc, r, y, 1);
         y = self.option_item(
             cv,
             ctx,
             Item::RunAhead,
-            8,
+            9,
             "Run-ahead",
             "Shows the game a frame or two ahead, so it answers your buttons sooner. Costs CPU.",
             r,
@@ -1543,7 +1559,11 @@ mod tests {
         scr.update(&act(Action::NextPage), &mut ctx);
         assert_eq!(scr.spread(), 1);
         assert_eq!(scr.current_item(&ctx), Some(Item::AddFolder), "no folders yet");
-        assert_eq!(&scr.items(&ctx)[..3], &[Item::AddFolder, Item::Region, Item::LcdGrid], "the Console section follows the folders");
+        assert_eq!(
+            &scr.items(&ctx)[..4],
+            &[Item::AddFolder, Item::Region, Item::Tv, Item::LcdGrid],
+            "the Console section follows the folders"
+        );
         scr.update(&act(Action::NextPage), &mut ctx);
         assert_eq!(scr.spread(), 2);
         scr.update(&act(Action::NextPage), &mut ctx);
@@ -1702,6 +1722,8 @@ mod tests {
         assert_eq!(scr.update(&act(Action::Right), &mut ctx), SettingsOutcome::Changed);
         assert_eq!(ctx.settings.region, RegionSetting::Japan);
         assert_eq!(ctx.settings.region.region(), Some(cherry_core::cart::Region::Japan));
+        assert_eq!(option_labels(Item::Tv, &ctx), vec!["Auto", "NTSC", "PAL"]);
+        assert_eq!(ctx.settings.tv, TvSetting::Auto);
         goto(&mut scr, &mut fx, Item::LcdGrid);
         let mut ctx = fx.ctx();
         assert_eq!(scr.update(&act(Action::Right), &mut ctx), SettingsOutcome::Changed);

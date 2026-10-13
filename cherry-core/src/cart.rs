@@ -208,9 +208,48 @@ pub fn region_from_name(file_name: &str) -> Option<Region> {
     (japan && !other).then_some(Region::Japan)
 }
 
+/// The TV system a file name implies (Auto in the frontend, and compat.rs): PAL when every region
+/// tag it names is a PAL country (Europe, Australia, the European countries), NTSC when it names
+/// none or any other (USA, Japan, World, Korea, and Brazil, whose PAL-M is 60 Hz: NTSC timing).
+/// A Game Gear is always NTSC (its LCD runs at 60 Hz everywhere): pass `system`.
+pub fn pal_from_name(file_name: &str, system: System) -> bool {
+    if system == System::Gg {
+        return false;
+    }
+    let mut pal = false;
+    let mut ntsc = false;
+    let mut rest = file_name;
+    while let Some(open) = rest.find('(') {
+        let Some(close) = rest[open..].find(')') else { break };
+        for tag in rest[open + 1..open + close].split(',') {
+            match tag.trim().to_ascii_lowercase().as_str() {
+                "europe" | "eu" | "e" | "australia" | "uk" | "germany" | "france" | "spain" | "italy" | "netherlands" | "sweden"
+                | "scandinavia" | "portugal" | "greece" => pal = true,
+                "usa" | "us" | "u" | "japan" | "jp" | "j" | "world" | "w" | "brazil" | "br" | "b" | "korea" | "k" | "asia" | "canada"
+                | "taiwan" => ntsc = true,
+                _ => {}
+            }
+        }
+        rest = &rest[open + close + 1..];
+    }
+    pal && !ntsc
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tv_system_from_file_names() {
+        assert!(pal_from_name("Micro Machines (Europe).sms", System::Sms));
+        assert!(pal_from_name("Asterix (Europe) (En,Fr) (Rev 1).sms", System::Sms));
+        assert!(!pal_from_name("Phantasy Star (USA, Europe) (Rev A).sms", System::Sms));
+        assert!(!pal_from_name("Sonic The Hedgehog (USA, Europe, Brazil) (En).sms", System::Sms));
+        assert!(!pal_from_name("Hokuto no Ken (Japan).sms", System::Sms));
+        assert!(!pal_from_name("Some Game (Brazil).sms", System::Sms), "PAL-M is 60 Hz");
+        assert!(!pal_from_name("Game.sms", System::Sms));
+        assert!(!pal_from_name("Columns (Europe).gg", System::Gg), "a Game Gear is always 60 Hz");
+    }
 
     #[test]
     fn region_from_file_names() {

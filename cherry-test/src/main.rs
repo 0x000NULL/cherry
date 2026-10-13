@@ -46,6 +46,9 @@ struct Args {
     /// Write the run's sound as a WAV (16-bit stereo, 44.1 kHz).
     #[arg(long)]
     wav: Option<PathBuf>,
+    /// The TV system: ntsc or pal (default: the file name's, COMPAT "TV system").
+    #[arg(long)]
+    tv: Option<String>,
 }
 
 fn run(args: &Args) -> anyhow::Result<bool> {
@@ -60,7 +63,13 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     if args.boot {
         return Ok(true);
     }
-    let mut sms = cherry_core::Sms::new(&cart, false);
+    let pal = match args.tv.as_deref() {
+        None => cherry_test::is_pal(&args.image, &cart),
+        Some("ntsc") => false,
+        Some("pal") => true,
+        Some(t) => anyhow::bail!("--tv {t}: ntsc or pal"),
+    };
+    let mut sms = cherry_core::Sms::new(&cart, pal);
     if let Some(p) = &args.save_in {
         sms.load_save_ram(&std::fs::read(p).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))?);
     }

@@ -13,14 +13,14 @@ revision is needed.
 | Call | Cherry |
 |---|---|
 | `fb_cherry_create(rom, len, bios, bios_len, out)` | A cart image in memory (`.sms` / `.gg`): a 512-byte copier header is dropped. The **header** ("TMR SEGA" at 7FF0h, 3FF0h or 1FF0h) decides the system (region codes 5-7 are a Game Gear, anything else a Master System; a cart without a header, as many Japanese ones, is a Master System) and the region (codes 3 and 5 Japan; otherwise, or with no header, export). `bios` is ignored (Cherry never uses a BIOS); pass NULL/0. Under 8 KB, over 4 MB, or not whole 8 KB banks is `FB_ERR_ROM`. Unzipping is the app's job |
-| `FbInfo` | Master System: `width 256, height 224`, `ports 2`. Game Gear: `160, 144`, `ports 1`. Both `fps_num 3579545, fps_den 59736` (the CPU clock over 262 lines of 228 cycles, already in lowest terms; about 59.92 Hz), `sample_rate 48000`. NTSC timing always |
+| `FbInfo` | Master System: `width 256, height 224`, `ports 2`. Game Gear: `160, 144`, `ports 1`. Both `fps_num 3579545, fps_den 59736` (the CPU clock over 262 lines of 228 cycles, already in lowest terms; about 59.92 Hz), `sample_rate 48000`. NTSC timing always in v1.0, a European cart included (below, "PAL") |
 | `FbDisplay` (v1.1) | Master System: base = max = 256 x 224, `tv_par` 8/7, flags 0. Game Gear: base = max = 160 x 144, `tv_par` 1/1, flags 0. Constant for the core's lifetime (the system is fixed at create) |
 | `fb_cherry_frame_size` (v1.1) | Always the base: **256 x 224** on a Master System (see "The picture" below), 160 x 144 on a Game Gear (the LCD's window of the VDP's 256 x 192) |
 | `fb_cherry_framebuffer` | `frame_width x frame_height` RGBA8888, tightly packed, A = 255, allocated once at 256 x 224 (the pointer never moves) |
 | input mask | By **position**: bit 0 A = button 2 (the right-hand button), bit 1 B = button 1, bit 3 Start = **Pause** on a Master System (the console's button: an NMI on the press) or the Game Gear's **Start**, bits 4-7 the D-pad. Port 0 is pad 1, port 1 pad 2 (Master System only). Select, R, L, X, Y and other ports are ignored |
 | `audio_read` | 48 kHz stereo, made by cherry-core's mixer at 48 kHz directly (box-filtered from the PSG's 223.7 kHz ticks, the YM2413's 49.7 kHz samples joining the same filter), paced by the CPU clock: 48000 frames per emulated second. The Game Gear's stereo port is honoured. Unread audio is kept up to 200 ms |
 | `sram_*` | Cart RAM: `sram_size` is **32768 for every cart** (the Sega mapper's two 16K banks; most battery carts use the first 8K). A cart cannot say in advance whether it has a battery: the game decides by mapping it, so the app keeps the file only once `sram_dirty` has turned true. `sram_write` takes exactly 32768 bytes (`FB_ERR_SAVE` otherwise). `sram_dirty` turns true when the game writes cart RAM, and after a `state_load` that changed it (below) |
-| `state_*` | Cherry's own versioned format: `CHRY`, version (cherry-core `STATE_VERSION`, 4 today), the cart's identity (FNV-1a 64 of the image as loaded), then the machine, cart RAM included (about 90 KB). Another cart's state, another version's or garbage is `FB_ERR_STATE` and changes nothing |
+| `state_*` | Cherry's own versioned format: `CHRY`, version (cherry-core `STATE_VERSION`, 5 today), the cart's identity (FNV-1a 64 of the image as loaded), then the machine, cart RAM included (about 90 KB). Another cart's state, another version's or garbage is `FB_ERR_STATE` and changes nothing |
 
 **The picture** (decided 2026-10-12). A Master System frame is the picture as
 a TV shows it, always 256 x 224, so every line keeps its height and nothing is squeezed:
@@ -62,6 +62,14 @@ What that means for the apps:
   what the player expects while rewinding; the backup above covers an accidental rewind past a
   save.
 - `reset` keeps cart RAM (a power cycle with the same cartridge).
+
+**PAL** (decided 2026-10-12). cherry-ffi runs every cart NTSC in v1.0. The
+desktop runs a Master System cart whose file name names only European regions in PAL (COMPAT "TV
+system"), so Micro Machines (Europe) plays at 60 Hz in the apps and 50 Hz on the desktop. The
+likely post-v1.0 route needs no ABI revision: `FbInfo`'s fps is filled per instance after create
+(`fb_cherry_info`), as Coconut's reports its PAL carts' 49.86 Hz today, so `fb_cherry_create_named`
+could apply the same name rule and report 3546893/71364 (49.70 Hz) for a PAL cart; `fb_cherry_create`
+(no name) would stay NTSC. That is left for after v1.0.
 
 ## Cherry extra
 

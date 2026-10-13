@@ -112,22 +112,23 @@ pub struct Session {
 }
 
 impl Session {
-    /// Boot `rom` (with the region override `region`) with its battery RAM from `card` (created
-    /// on the first save).
+    /// Boot `rom` (with the settings' region and TV system overrides `machine`) with its battery
+    /// RAM from `card` (created on the first save).
     pub fn new(
         rom: &Path,
-        region: Option<cherry_core::cart::Region>,
+        machine: crate::glue::Boot,
         card: PathBuf,
         audio_mode: AudioMode,
         device: Option<&str>,
         volume: u8,
     ) -> Result<Self> {
-        let mut console = Console::open_with(rom, region)?;
+        let mut console = Console::open_with(rom, machine)?;
         let game = match game_title(rom) {
             t if t.is_empty() => console.code(),
             t => t,
         };
-        println!("cart: {game} [{}] {:?} {:?}", console.code(), console.sms.bus.system, console.sms.bus.region);
+        let tv = if console.sms.pal() { "PAL" } else { "NTSC" };
+        println!("cart: {game} [{}] {:?} {:?} {tv}", console.code(), console.sms.bus.system, console.sms.bus.region);
         if let Some(dir) = card.parent()
             && let Err(e) = std::fs::create_dir_all(dir)
         {
@@ -157,9 +158,10 @@ impl Session {
         };
         let now = Instant::now();
         let machine = format!(
-            "{} · {}",
+            "{} · {}{}",
             if console.is_gg() { "Game Gear" } else { "Master System" },
-            if console.sms.bus.region == cherry_core::cart::Region::Japan { "Japan" } else { "export" }
+            if console.sms.bus.region == cherry_core::cart::Region::Japan { "Japan" } else { "export" },
+            if console.sms.pal() { " · PAL" } else { "" }
         );
         Ok(Session {
             console,
@@ -717,8 +719,8 @@ impl App {
     /// loads a slot straight away) picks up where the last session quit, per Settings › Resume.
     pub fn start_game(&mut self, rom: &Path, offer_resume: bool) -> Result<()> {
         let card = crate::glue::save_path(&self.cards_dir, rom);
-        let region = self.settings.region.region();
-        let mut s = Session::new(rom, region, card, self.settings.audio, self.settings.audio_device.as_deref(), self.settings.volume)?;
+        let machine = crate::glue::Boot { region: self.settings.region.region(), pal: self.settings.tv.pal() };
+        let mut s = Session::new(rom, machine, card, self.settings.audio, self.settings.audio_device.as_deref(), self.settings.volume)?;
         s.autosave_frames = self.settings.autosave_frames;
         s.run_ahead = self.settings.run_ahead;
         s.set_rewind_seconds(self.settings.rewind_seconds);
@@ -1380,7 +1382,7 @@ mod tests {
 
     fn session(rom: &Path) -> Session {
         let card = crate::glue::save_path(&rom.with_file_name("saves"), rom);
-        Session::new(rom, None, card, AudioMode::Off, None, 10).unwrap()
+        Session::new(rom, crate::glue::Boot::default(), card, AudioMode::Off, None, 10).unwrap()
     }
 
     fn rom_in(tag: &str) -> (PathBuf, PathBuf) {
@@ -1582,13 +1584,44 @@ mod tests {
         let dir = temp_dir("app-region");
         let rom = hello_in(&dir, "Hello (Japan).sms");
         let card = crate::glue::save_path(&dir.join("saves"), &rom);
-        let s = Session::new(&rom, None, card.clone(), AudioMode::Off, None, 10).unwrap();
+        let s = Session::new(&rom, crate::glue::Boot::default(), card.clone(), AudioMode::Off, None, 10).unwrap();
         assert_eq!(s.machine, "Master System · Japan", "the file name's tag");
-        let s = Session::new(&rom, Some(cherry_core::cart::Region::Export), card, AudioMode::Off, None, 10).unwrap();
+        let s = Session::new(
+            &rom,
+            crate::glue::Boot { region: Some(cherry_core::cart::Region::Export), pal: None },
+            card,
+            AudioMode::Off,
+            None,
+            10,
+        )
+        .unwrap();
         assert_eq!(s.machine, "Master System · export", "the setting wins");
         let gg = hello_in(&dir, "Hello.gg");
-        let s = Session::new(&gg, None, crate::glue::save_path(&dir, &gg), AudioMode::Off, None, 10).unwrap();
+        let s = Session::new(&gg, crate::glue::Boot::default(), crate::glue::save_path(&dir, &gg), AudioMode::Off, None, 10).unwrap();
         assert!(s.console.is_gg() && s.machine.starts_with("Game Gear"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_tv_setting_reaches_the_console() {
+        use crate::glue::Boot;
+        let dir = temp_dir("app-tv");
+        let eu = hello_in(&dir, "Hello (Europe).sms");
+        let card = crate::glue::save_path(&dir.join("saves"), &eu);
+        let s = Session::new(&eu, Boot::default(), card.clone(), AudioMode::Off, None, 10).unwrap();
+        assert!(s.console.sms.pal(), "Auto: only European regions in the name");
+        assert_eq!(s.machine, "Master System · export · PAL");
+        let s = Session::new(&eu, Boot { region: None, pal: Some(false) }, card.clone(), AudioMode::Off, None, 10).unwrap();
+        assert!(!s.console.sms.pal(), "NTSC wins");
+        let us = hello_in(&dir, "Hello (USA, Europe).sms");
+        let s = Session::new(&us, Boot::default(), card.clone(), AudioMode::Off, None, 10).unwrap();
+        assert!(!s.console.sms.pal(), "Auto: a US region keeps NTSC");
+        let s = Session::new(&us, Boot { region: None, pal: Some(true) }, card, AudioMode::Off, None, 10).unwrap();
+        assert!(s.console.sms.pal(), "PAL wins");
+        let gg = hello_in(&dir, "Hello (Europe).gg");
+        let s =
+            Session::new(&gg, Boot { region: None, pal: Some(true) }, crate::glue::save_path(&dir, &gg), AudioMode::Off, None, 10).unwrap();
+        assert!(!s.console.sms.pal(), "a Game Gear is always NTSC");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

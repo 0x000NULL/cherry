@@ -124,6 +124,29 @@ impl RegionSetting {
     }
 }
 
+/// The TV system a Master System game runs on: NTSC (262 lines, 60 Hz) or PAL (313 lines, 50 Hz).
+/// Auto: PAL when every region the file name tags is a PAL country (COMPAT "TV system"). A Game
+/// Gear is always NTSC.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TvSetting {
+    #[default]
+    Auto,
+    Ntsc,
+    Pal,
+}
+
+impl TvSetting {
+    /// The override (`Some(true)` PAL), `None` for Auto.
+    pub fn pal(self) -> Option<bool> {
+        match self {
+            TvSetting::Auto => None,
+            TvSetting::Ntsc => Some(false),
+            TvSetting::Pal => Some(true),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AudioMode {
@@ -305,6 +328,8 @@ pub struct Settings {
     pub library_tab: LibraryTab,
     /// The region override (Auto: the file name, then the header).
     pub region: RegionSetting,
+    /// The TV system override (Auto: the file name's).
+    pub tv: TvSetting,
     /// Game Gear: the LCD's dot grid over the picture.
     pub lcd_grid: bool,
     /// Remembered window size.
@@ -338,6 +363,7 @@ impl Default for Settings {
             resume: ResumeMode::Ask,
             library_tab: LibraryTab::All,
             region: RegionSetting::Auto,
+            tv: TvSetting::Auto,
             lcd_grid: false,
             window: None,
             extra: Hidden::default(),
@@ -347,7 +373,7 @@ impl Default for Settings {
 }
 
 /// Every key this version writes.
-const KNOWN_KEYS: [&str; 19] = [
+const KNOWN_KEYS: [&str; 20] = [
     "picture",
     "screen",
     "ff_limit",
@@ -365,6 +391,7 @@ const KNOWN_KEYS: [&str; 19] = [
     "resume",
     "library_tab",
     "region",
+    "tv",
     "lcd_grid",
     "window",
 ];
@@ -405,6 +432,7 @@ impl Settings {
         field!(resume);
         field!(library_tab);
         field!(region);
+        field!(tv);
         field!(lcd_grid);
         field!(window);
         s.volume = s.volume.min(10);
