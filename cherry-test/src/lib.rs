@@ -13,6 +13,13 @@ pub fn tests_required() -> bool {
     std::env::var("CHERRY_TESTS_REQUIRED").as_deref() == Ok("1")
 }
 
+/// Whether test file `p` must be present: `tests_required()`, except that `CHERRY_SKIP_SMSPOWER=1`
+/// (CI: SMS Power! refuses GitHub-hosted runners) makes the files it hosts (flubba/, enik2/) optional.
+pub fn file_required(p: &Path) -> bool {
+    let smspower = p.components().any(|c| c.as_os_str() == "flubba" || c.as_os_str() == "enik2");
+    tests_required() && !(smspower && std::env::var("CHERRY_SKIP_SMSPOWER").as_deref() == Ok("1"))
+}
+
 /// A directory from env var `var`, relative paths taken from the workspace root. `None` when
 /// unset (tests skip), unless `required` and `CHERRY_TESTS_REQUIRED=1`. `CHERRY_ROMS`
 /// (commercial carts) is never required.

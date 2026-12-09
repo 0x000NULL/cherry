@@ -55,7 +55,7 @@ fn golden_screens() {
         } else if let Some(rel) = g.rom.strip_prefix("tests:") {
             cherry_test::tests_dir().map(|d| d.join(rel)).filter(|p| {
                 let ok = p.is_file();
-                assert!(ok || !cherry_test::tests_required(), "{} is missing (run scripts/fetch-tests.ps1)", p.display());
+                assert!(ok || !cherry_test::file_required(p), "{} is missing (run scripts/fetch-tests.ps1)", p.display());
                 ok
             })
         } else {

@@ -96,7 +96,7 @@ fn flubba(pal: bool) {
     };
     let p = dir.join("flubba").join("VDPTEST.sms");
     if !p.is_file() {
-        assert!(!cherry_test::tests_required(), "{} is missing (run scripts/fetch-tests.ps1)", p.display());
+        assert!(!cherry_test::file_required(&p), "{} is missing (run scripts/fetch-tests.ps1)", p.display());
         eprintln!("skip: {} missing", p.display());
         return;
     }

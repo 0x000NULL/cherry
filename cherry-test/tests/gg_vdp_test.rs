@@ -35,7 +35,7 @@ fn gg_2asic_vdp_test() {
     };
     let p = dir.join("enik2").join("VDPTEST_GG.sms");
     if !p.is_file() {
-        assert!(!cherry_test::tests_required(), "{} is missing (run scripts/fetch-tests.ps1)", p.display());
+        assert!(!cherry_test::file_required(&p), "{} is missing (run scripts/fetch-tests.ps1)", p.display());
         eprintln!("skip: {} missing", p.display());
         return;
     }

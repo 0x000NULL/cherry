@@ -37,7 +37,7 @@ jobs:
           key: cherry-tools-${{ runner.os }}-${{ hashFiles('scripts/wla-dx-pin.txt') }}
       - name: Test data (SingleStepTests z80, zexdoc/zexall, FluBBa's SMS VDP Test, enik2's GG build; pinned)
         # SMS Power! refuses GitHub-hosted runners (HTTP 403), so its two VDP test ROMs are not
-        # fetched here and their tests are skipped below; they run locally (scripts/fetch-tests.ps1).
+        # fetched here and the tests that use them skip; they run locally (scripts/fetch-tests.ps1).
         env:
           CHERRY_SKIP_SMSPOWER: "1"
         run: sh scripts/fetch-tests.sh "$RUNNER_TEMP/cherry-tests"
@@ -51,7 +51,8 @@ jobs:
         env:
           CHERRY_TESTS_DIR: ${{ runner.temp }}/cherry-tests
           CHERRY_TESTS_REQUIRED: "1"
-        run: cargo test --workspace --locked -- --skip flubba_sms_vdp_test --skip gg_2asic_vdp_test
+          CHERRY_SKIP_SMSPOWER: "1"
+        run: cargo test --workspace --locked
       - name: cherry-ffi for iOS (device and simulator)
         # CORE-ABI: the rlib the Fruit Basket iOS app links must build for both.
         run: |
