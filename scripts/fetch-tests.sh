@@ -2,6 +2,7 @@
 # Fetch the CPU test data into a tests directory (CI; scripts/fetch-tests.ps1 is the Windows twin,
 # with the same pins). Needs git, curl, sha256sum.
 #   sh scripts/fetch-tests.sh <tests dir>
+#   CHERRY_SKIP_SMSPOWER=1 skips the two SMS Power! downloads (its host refuses GitHub-hosted runners).
 #
 # - SingleStepTests/z80 (MIT) at scripts/sst-pin.txt into <tests dir>/z80 (v1: 1604 JSON files,
 #   1.3 GB unpacked; cached between runs by the pin).
@@ -44,7 +45,9 @@ done
 
 VDPTEST_URL=https://www.smspower.org/uploads/Homebrew/SMSVDPTest-SMS-1.31.zip
 VDPTEST_SHA=6b8f113e54c084d542ae2f87951451724b4dfa85eae95f3b9a5121e6b1bd1179
-if [ -f "$DIR/flubba/.pin" ] && [ "$(cat "$DIR/flubba/.pin")" = "$VDPTEST_SHA" ]; then
+if [ "${CHERRY_SKIP_SMSPOWER:-0}" = 1 ]; then
+    echo "SMS VDP Test: skipped (CHERRY_SKIP_SMSPOWER=1)"
+elif [ -f "$DIR/flubba/.pin" ] && [ "$(cat "$DIR/flubba/.pin")" = "$VDPTEST_SHA" ]; then
     echo "SMS VDP Test: cached"
 else
     tmp="$(mktemp -d)"
@@ -60,7 +63,9 @@ fi
 
 GGTEST_URL='https://www.smspower.org/forums/download.php?id=15228'
 GGTEST_SHA=cbda1ec3ad4d2ad9acc7235fd578d350efd034f7588d26234363a63c1419dd7f
-if [ -f "$DIR/enik2/.pin" ] && [ "$(cat "$DIR/enik2/.pin")" = "$GGTEST_SHA" ]; then
+if [ "${CHERRY_SKIP_SMSPOWER:-0}" = 1 ]; then
+    echo "GG VDP Test: skipped (CHERRY_SKIP_SMSPOWER=1)"
+elif [ -f "$DIR/enik2/.pin" ] && [ "$(cat "$DIR/enik2/.pin")" = "$GGTEST_SHA" ]; then
     echo "GG VDP Test: cached"
 else
     tmp="$(mktemp -d)"
