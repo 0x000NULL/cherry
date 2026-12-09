@@ -4,7 +4,7 @@
 # cherry_test::frame_hash). A hash is pinned only after review of a contact
 # sheet of the PNGs (CHERRY_GOLDEN_DUMP=<dir>); until then the shot has none. A shot with `pending`
 # is pinned but known to change at that milestone (its screen shows today's known failures).
-# Reviewed and approved 2026-10-12 (M2 contact sheet, 7cbad98).
+# Reviewed and approved 2026-10-12 (M2 contact sheet, 72a435b).
 
 [[golden]]
 name = "hello"

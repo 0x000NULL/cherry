@@ -229,7 +229,7 @@ sha1-checked against `CHERRY_ROMS/<system>/MANIFEST`; product and region codes p
 `tests/compat.toml`. Pinned title screens (M2, reviewed): Alex Kidd frame 480, Sonic (SMS) 240,
 Sonic (GG) 480 (the GG window).
 
-M5 (scripted, `tests/inputs`; hashes pinned after review of a82cb10): every
+M5 (scripted, `tests/inputs`; hashes pinned after review of 48a0b8a): every
 exit title in play. Sonic (SMS) frame 1400, Green Hill act 1 with three lives (`sonic-sms-play.toml`); Wonder
 Boy III frame 1800, NEW GAME and the opening castle (`wonder-boy-iii-play.toml`; its password
 screen is reached through CONTINUE); Micro Machines frame 3000, the Powerboats qualifying race
@@ -242,7 +242,7 @@ entering a password from a real run is on the optional hand-play list). Korean (
 mappers are not implemented: v1.0 calls for them only if an exit title needs one, and none
 does.
 
-M3 (scripted, `tests/inputs`; hashes pinned after review of 8b2f999):
+M3 (scripted, `tests/inputs`; hashes pinned after review of f378082):
 - **Alex Kidd** plays: button 1 at the title, then walking right, jumping and punching through
   level 1 (`alex-kidd-play.toml`, frame 1300). `cherry --bench 3600`: about 3,000 fps (50× full
   speed), p99 0.39 ms a frame; the window runs paced at 60 fps.
@@ -291,8 +291,8 @@ system").
 best of two runs, from power-on to its compat checkpoint frame with its compat input script,
 checking the frame hash (the reviewed checkpoint's) on every run. Gate: p99 <= 16.7 ms and fps >=
 the machine's own rate (59.92, or 49.70 for Micro Machines in PAL). On the Windows workstation
-(2026-10-12, 916559e) all eight pass. **The M8 gate passed on Apple Silicon (A18 Pro, 2026-10-12,
-370c640):** 8 of 8, best of two under dist, every hash matching; p99 0.62-0.77 ms (Micro Machines
+(2026-10-12, a792a8a) all eight pass. **The M8 gate passed on Apple Silicon (A18 Pro, 2026-10-12,
+8594e6e):** 8 of 8, best of two under dist, every hash matching; p99 0.62-0.77 ms (Micro Machines
 in PAL 0.77 ms), 1580-2038 fps, the worst frame of any run 1.21 ms (on the
 Mac). The development PC's numbers:
 

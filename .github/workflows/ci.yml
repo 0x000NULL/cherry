@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: cargo test + test ROMs
+    # GitHub-hosted only: this repository is public and never uses self-hosted runners.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries (ALSA, udev) for the frontend; cmake and a C compiler for WLA-DX
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev curl git unzip cmake build-essential
+      - name: Cache the test data
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cherry-tests
+          key: cherry-tests-${{ hashFiles('scripts/fetch-tests.sh', 'scripts/sst-pin.txt') }}
+      - name: Cache WLA-DX
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cherry-tools
+          key: cherry-tools-${{ runner.os }}-${{ hashFiles('scripts/wla-dx-pin.txt') }}
+      - name: Test data (SingleStepTests z80, zexdoc/zexall, FluBBa's SMS VDP Test, enik2's GG build; pinned)
+        run: sh scripts/fetch-tests.sh "$RUNNER_TEMP/cherry-tests"
+      - name: Cherry's own test ROMs (WLA-DX at scripts/wla-dx-pin.txt)
+        run: sh scripts/build-test-roms.sh "$RUNNER_TEMP/cherry-tools"
+      - name: The committed test ROMs match their sources
+        run: |
+          git diff --exit-code -- tests/roms/bin
+          test -z "$(git status --porcelain -- tests/roms/bin)"
+      - name: cargo test
+        env:
+          CHERRY_TESTS_DIR: ${{ runner.temp }}/cherry-tests
+          CHERRY_TESTS_REQUIRED: "1"
+        run: cargo test --workspace --locked
+      - name: cherry-ffi for iOS (device and simulator)
+        # CORE-ABI: the rlib the Fruit Basket iOS app links must build for both.
+        run: |
+          cargo build --locked -p cherry-ffi --target aarch64-apple-ios
+          cargo build --locked -p cherry-ffi --target aarch64-apple-ios-sim
+      - name: cherry-ffi for Android (check)
+        # Keeps the rlib the Android app links buildable; a check needs no NDK linker.
+        run: cargo check --locked -p cherry-ffi --target aarch64-linux-android
