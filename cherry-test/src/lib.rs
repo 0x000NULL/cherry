@@ -69,7 +69,7 @@ pub fn read_image(path: &Path) -> anyhow::Result<(Vec<u8>, String)> {
     let mut zip = zip::ZipArchive::new(f)?;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i)?;
-        let name = entry.name().to_string();
+        let name = entry.name()?.to_string();
         let inner = Path::new(&name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
         if EXTENSIONS.contains(&inner.as_str()) {
             let mut bytes = Vec::new();
