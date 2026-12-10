@@ -1,5 +1,13 @@
 # Cherry
 
+Cherry is a Master System and Game Gear emulator for Windows, macOS and Linux, part of Fruit Basket: 14 console emulators and one launcher; no BIOS file needed.
+
+<img src="docs/media/hero.gif" alt="Cherry running Sonic the Hedgehog" width="480">
+
+[![Download the Fruit Basket launcher](https://img.shields.io/badge/download-Fruit%20Basket%20launcher-c0392b)](https://projects.ethanaldrich.net/fruit-basket/launcher/)
+
+Or download Cherry alone: https://projects.ethanaldrich.net/fruit-basket/cherry/ · Compatibility list: https://projects.ethanaldrich.net/fruit-basket/cherry/compat.txt.html
+
 Fruit Basket No. 17: a from-scratch, cycle-accurate Sega Master System, Mark III and Game Gear
 emulator in Rust. Cartridges only, with no BIOS ever: Cherry boots straight into the cart with the
 state the BIOS would leave.
