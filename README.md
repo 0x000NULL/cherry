@@ -1,6 +1,6 @@
 # Cherry
 
-Cherry is a Master System and Game Gear emulator for Windows, macOS and Linux, part of Fruit Basket: 14 console emulators and one launcher; no BIOS file needed.
+Cherry is a Master System and Game Gear emulator for Windows, macOS and Linux, part of Fruit Basket: 15 console emulators and one launcher; no BIOS file needed.
 
 <img src="docs/media/hero.gif" alt="Cherry running Sonic the Hedgehog" width="480">
 
