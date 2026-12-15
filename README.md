@@ -8,16 +8,20 @@ Cherry is a Master System and Game Gear emulator for Windows, macOS and Linux, p
 
 Or download Cherry alone: https://projects.ethanaldrich.net/fruit-basket/cherry/ · Compatibility list: https://projects.ethanaldrich.net/fruit-basket/cherry/compat.txt.html
 
-Fruit Basket No. 17: a from-scratch, cycle-accurate Sega Master System, Mark III and Game Gear
-emulator in Rust. Cartridges only, with no BIOS ever: Cherry boots straight into the cart with the
-state the BIOS would leave.
+Cherry is Fruit Basket No. 17. It's a from-scratch, cycle-accurate emulator for the Sega Master System, Mark III
+and Game Gear, written in Rust. It only plays cartridges and it never uses a BIOS. It boots straight into the cart
+with the state the BIOS would have left.
 
-**v1.0.0 (2026-10-13)**: on the Fruit Basket site (packages for Windows, Linux and macOS x64 /
-arm64) and in the launcher, and in the Fruit Basket apps for Android and iOS. How to play:
-`QUICKSTART.md`; what changed: `CHANGELOG.md`; building, testing and the project's rules:
-`CONTRIBUTING.md`. Compatibility is in `docs/COMPAT.md`, and the sources Cherry is written from are in
-`docs/CLEAN-ROOM.md`. VDP and hardware information is from Charles MacDonald's documentation
-(http://cgfm2.emuviews.com/).
+v1.0.0 came out on 2026-10-13. It's on the Fruit Basket site (packages for Windows, Linux and macOS x64 / arm64), in
+the launcher, and in the Fruit Basket apps for Android and iOS.
+
+- `QUICKSTART.md` is how to play.
+- `CHANGELOG.md` is what changed.
+- `CONTRIBUTING.md` has building, testing and the project's rules.
+- `docs/COMPAT.md` is the compatibility list.
+- `docs/CLEAN-ROOM.md` lists the sources Cherry is written from.
+
+The VDP and hardware information is from Charles MacDonald's documentation (http://cgfm2.emuviews.com/).
 
 ```
 cargo run --release -p cherry-frontend -- --headless --frames 60 --dump out.png <cart.sms|cart.gg|cart.zip>
