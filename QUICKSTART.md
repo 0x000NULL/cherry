@@ -3,20 +3,20 @@
 Cherry is a Sega Master System, Mark III and Game Gear emulator, Fruit Basket No. 17. It has its
 own library, a pause panel, save-state slots, rewind, fast-forward and resume where you left off.
 It plays cartridges: a `.sms` or `.gg` image (with or without a 512-byte copier header), or a
-`.zip` holding one. No BIOS file is needed, ever: Cherry starts the cart the way the BIOS would
-leave it.
+`.zip` holding one. You don't need a BIOS file, because Cherry starts the cart the way the BIOS
+would leave it.
 
 ## Run it
 
-- **Windows**: unzip, then double-click `cherry.exe` or run it from a terminal.
-- **macOS** (x64 and arm64): run `tar xzf cherry-*.tar.gz`, then `./cherry`.
+- Windows: unzip, then double-click `cherry.exe` or run it from a terminal.
+- macOS (x64 and arm64): run `tar xzf cherry-*.tar.gz`, then `./cherry`.
   - The binary isn't notarised, so the first launch may need *System Settings › Privacy &
     Security › Open Anyway*.
-- **Linux**: run `tar xzf cherry-*.tar.gz`, then `./cherry`. It needs ALSA (`libasound2`) and an
-  X11 or XWayland display.
+- Linux: run `tar xzf cherry-*.tar.gz`, then `./cherry`. It needs ALSA (`libasound2`) and an X11
+  or XWayland display.
 
-With no arguments the **library** opens, with tabs for All, Master System and Game Gear. Add your
-game folder in *Settings › System*, or give it on the command line:
+If you run it with no arguments, the library opens, with tabs for All, Master System and Game
+Gear. Add your game folder in *Settings › System*, or give it on the command line:
 
 ```
 cherry --library "D:\Games\Master System"
@@ -64,8 +64,8 @@ Select). In menus, Q / W (or the triggers) turn pages.
 ## Files
 
 Battery saves are one raw 32 KB file per game: `<data dir>/cherry/saves/<game>.sav`
-(`%APPDATA%\cherry\saves` on Windows). Save states sit beside the cart as `<game>.s<N>.state`,
-each with a picture; slot 9 is the resume point.
+(`%APPDATA%\cherry\saves` on Windows). Save states go next to the cart as `<game>.s<N>.state`,
+each with a picture. Slot 9 is the resume point.
 
 A save state holds the whole cartridge, its battery RAM included, so **loading a state also puts
 the game's own save back to what it was then.** Before the first battery write after any state

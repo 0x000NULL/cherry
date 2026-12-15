@@ -1,44 +1,44 @@
 # Contributing to Cherry
 
 Cherry is a from-scratch, cycle-accurate Sega Master System, Mark III and Game Gear emulator in
-Rust, Fruit Basket No. 17. Its siblings share its layout: Fig and Pear were the templates for the
-workspace, the test harness, CI, the docs, releases and the FFI, and Plum and Durian copy
-Cherry's Z80. `docs/COMPAT.md` lists every test and title with its result; `docs/CLEAN-ROOM.md`
-records the sources, crates, tools and exposures.
+Rust, Fruit Basket No. 17. The other fruits share its layout. Fig and Pear were the templates for
+the workspace, the test harness, CI, the docs, releases and the FFI, and Plum and Durian copy
+Cherry's Z80. `docs/COMPAT.md` lists every test and title with its result, and
+`docs/CLEAN-ROOM.md` records the sources, crates, tools and exposures.
 
 ## Ground rules
 
-- **Clean room.** Cherry is written from Zilog's Z80 manual, Young's *Undocumented Z80
+- Cherry is clean-room. It's written from Zilog's Z80 manual, Young's *Undocumented Z80
   Documented*, Charles MacDonald's VDP document, SMS Power! hardware notes (not emulator code),
   the TMS9918A / SN76489 / YM2413 datasheets, test-ROM sources and the SingleStepTests data only.
   The source of Emulicious, MEKA, Gearsystem, Genesis Plus GX, SMS Plus, Kega Fusion, ares,
   Mednafen, MAME's sms/sg1000, BizHawk or any other SMS/GG emulator, and of any YM2413 emulator
-  (emu2413, Nuked-OPLL, ymfm), is off-limits: no source, no diffs. A contribution that is derived
-  from one of them cannot be accepted.
-- **No BIOS, ever.** Carts boot with the documented post-BIOS state; a cart relying on BIOS
-  leftovers gets a COMPAT note.
-- **Cartridge images only: `.sms` / `.gg`** (`.sg` if SG-1000 lands), also inside a `.zip` in
-  the frontend. The system and region come from the extension, the file name and the header,
-  with a settings override.
-- **The Z80 is shared by copy.** Plum (Genesis) and Durian (Neo Geo) copy
-  `cherry-core/src/cpu/z80/` as is. Keep it self-contained: `core` only (serde under
-  `savestate`), no `crate::` imports, no SMS types, everything behind the `Z80Bus` trait. A fix
-  there is copied into those repositories too.
-- **No per-game hacks** without a documented justification in `docs/COMPAT.md`.
-- **Gates are gates.** A milestone is done only when its gate passes headless through
-  `cargo test`. Never weaken, skip or special-case a test.
-- **Goldens are pinned only after review** of a contact sheet of the PNGs.
-- **Carts are never committed.** `CHERRY_TESTS_DIR` holds the downloaded test data
+  (emu2413, Nuked-OPLL, ymfm), is off-limits. That means no source and no diffs. I can't accept a
+  contribution that's derived from one of them.
+- There's no BIOS and there won't be one. Carts boot with the documented post-BIOS state, and a
+  cart that relies on BIOS leftovers gets a COMPAT note.
+- Cartridge images only: `.sms` / `.gg` (`.sg` if SG-1000 lands), also inside a `.zip` in the
+  frontend. The system and region come from the extension, the file name and the header, with a
+  settings override.
+- The Z80 is shared by copy. Plum (Genesis) and Durian (Neo Geo) copy `cherry-core/src/cpu/z80/`
+  as is. Keep it self-contained: `core` only (serde under `savestate`), no `crate::` imports, no
+  SMS types, everything behind the `Z80Bus` trait. A fix there is copied into those repositories
+  too.
+- No per-game hacks without a documented justification in `docs/COMPAT.md`.
+- A milestone is done only when its gate passes headless through `cargo test`. Don't weaken, skip
+  or special-case a test.
+- Goldens are pinned only after a contact sheet of the PNGs has been reviewed.
+- Carts are never committed. `CHERRY_TESTS_DIR` holds the downloaded test data
   (`scripts/fetch-tests.*`); `CHERRY_ROMS` points at your own copies of the titles in
-  `docs/COMPAT.md` (`sms/`, `gg/`, sha1s in each `MANIFEST`). Cherry reads them and never writes
-  beside them; tests that need them skip when the variable is unset.
-- **Branding.** Read `docs/branding/README.txt` before touching any UI, README, icon, window
-  title or about screen. Cherry is a 16 x 16 sprite: whole-number scales only, never smoothed;
-  Silkscreen at multiples of 8 px over a game; the mark only where no game is. The names and
-  marks are not MIT-licensed (see `NOTICE`).
-- **Mobile is the long-term target.** The interpreter is the iOS engine (no JIT there). Keep the
-  Z80, the VDP and the bus allocation-free and table-driven.
-- **Commits** are signed. Regressions block.
+  `docs/COMPAT.md` (`sms/`, `gg/`, sha1s in each `MANIFEST`). Cherry only reads them and never
+  writes next to them. Tests that need them are skipped when the variable isn't set.
+- Read `docs/branding/README.txt` before touching any UI, README, icon, window title or about
+  screen. Cherry is a 16 x 16 sprite: whole-number scales only, never smoothed; Silkscreen at
+  multiples of 8 px over a game; the mark only where no game is. The names and marks are not
+  MIT-licensed (see `NOTICE`).
+- Mobile is the long-term target. iOS doesn't allow a JIT, so the interpreter is the engine
+  there. Keep the Z80, the VDP and the bus allocation-free and table-driven.
+- Commits are signed. A change that causes a regression doesn't go in.
 
 ## Layout
 
