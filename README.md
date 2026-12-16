@@ -19,7 +19,7 @@ the launcher, and in the Fruit Basket apps for Android and iOS.
 - `CHANGELOG.md` is what changed.
 - `CONTRIBUTING.md` has building, testing and the project's rules.
 - `docs/COMPAT.md` is the compatibility list.
-- `docs/CLEAN-ROOM.md` lists the sources Cherry is written from.
+- `docs/SOURCES.md` lists the sources Cherry is written from.
 
 The VDP and hardware information is from Charles MacDonald's documentation (http://cgfm2.emuviews.com/).
 

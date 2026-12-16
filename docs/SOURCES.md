@@ -1,4 +1,4 @@
-# Clean-room record
+# Sources
 
 Cherry is written from documentation, datasheets and test-ROM sources only. It never copies
 emulator source, and it never uses a Sega BIOS: carts boot straight in with the documented

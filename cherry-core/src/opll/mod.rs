@@ -1,7 +1,7 @@
 //! The YM2413 (OPLL): nine two-operator FM channels, or six plus five rhythm voices, in the
 //! Japanese Master System and the Mark III's FM Sound Unit.
 //!
-//! Sources (docs/CLEAN-ROOM.md): Yamaha's YM2413 datasheet and Application Manual (registers,
+//! Sources (docs/SOURCES.md): Yamaha's YM2413 datasheet and Application Manual (registers,
 //! MUL, KSR, KSL, TL, FB, rates, the envelope diagrams, fsam = fM / 72, the rhythm slots, the
 //! rhythm outputs doubled), andete's measurement notes on SMS Power! (the 10.9 phase counter
 //! and its step, the log-sine / exponent path and its 9-bit output, 128 envelope levels of
