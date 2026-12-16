@@ -1,6 +1,6 @@
 # Cherry
 
-Cherry is a Master System and Game Gear emulator for Windows, macOS and Linux, part of Fruit Basket: 15 console emulators and one launcher; no BIOS file needed.
+Cherry is a Master System and Game Gear emulator for Windows, macOS and Linux. It's part of Fruit Basket: 15 console emulators and one launcher. You don't need a BIOS file.
 
 <img src="docs/media/hero.gif" alt="Cherry running Sonic the Hedgehog" width="480">
 
@@ -8,12 +8,12 @@ Cherry is a Master System and Game Gear emulator for Windows, macOS and Linux, p
 
 Or download Cherry alone: https://projects.ethanaldrich.net/fruit-basket/cherry/ · Compatibility list: https://projects.ethanaldrich.net/fruit-basket/cherry/compat.txt.html
 
-Cherry is Fruit Basket No. 17. It's a from-scratch, cycle-accurate emulator for the Sega Master System, Mark III
-and Game Gear, written in Rust. It only plays cartridges and it never uses a BIOS. It boots straight into the cart
-with the state the BIOS would have left.
+Cherry is Fruit Basket No. 17. It's a from-scratch, cycle-accurate emulator written in Rust. It covers the Sega
+Master System, Mark III and Game Gear. It only plays cartridges and it never uses a BIOS. It boots straight into
+the cart with the state the BIOS would have left.
 
-v1.0.0 came out on 2026-10-13. It's on the Fruit Basket site (packages for Windows, Linux and macOS x64 / arm64), in
-the launcher, and in the Fruit Basket apps for Android and iOS.
+v1.0.0 came out on 2026-10-13. It's on the Fruit Basket site, with packages for Windows, Linux and macOS x64 /
+arm64. It's also in the launcher and in the Fruit Basket apps for Android and iOS.
 
 - `QUICKSTART.md` is how to play.
 - `CHANGELOG.md` is what changed.
@@ -28,4 +28,4 @@ cargo run --release -p cherry-frontend -- --headless --frames 60 --dump out.png 
 ```
 
 MIT licensed (see `LICENSE`). The Fruit Basket and Cherry names, marks and icons are not covered
-by the MIT License; see `NOTICE`.
+by the MIT License. See `NOTICE`.

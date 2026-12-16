@@ -1,25 +1,30 @@
 # Contributing to Cherry
 
 Cherry is a from-scratch, cycle-accurate Sega Master System, Mark III and Game Gear emulator in
-Rust, Fruit Basket No. 17. The other fruits share its layout. Fig and Pear were the templates for
-the workspace, the test harness, CI, the docs, releases and the FFI, and Plum and Durian copy
-Cherry's Z80. `docs/COMPAT.md` lists every test and title with its result, and
-`docs/SOURCES.md` records the sources, crates, tools and exposures.
+Rust. It's Fruit Basket No. 17. The other fruits share its layout. Fig and Pear were the templates
+for the workspace, the test harness, CI, the docs, releases and the FFI. Plum and Durian copy
+Cherry's Z80. `docs/COMPAT.md` lists every test and title with its result. `docs/SOURCES.md` records
+the sources, crates, tools and exposures.
 
 ## Ground rules
 
-- Cherry is written from Zilog's Z80 manual, Young's *Undocumented Z80
-  Documented*, Charles MacDonald's VDP document, SMS Power! hardware notes (not emulator code),
-  the TMS9918A / SN76489 / YM2413 datasheets, test-ROM sources and the SingleStepTests data only.
+- Cherry is written from these sources only:
+  - Zilog's Z80 manual
+  - Young's *Undocumented Z80 Documented*
+  - Charles MacDonald's VDP document
+  - SMS Power! hardware notes (not emulator code)
+  - the TMS9918A / SN76489 / YM2413 datasheets
+  - test-ROM sources and the SingleStepTests data
+
   The source of Emulicious, MEKA, Gearsystem, Genesis Plus GX, SMS Plus, Kega Fusion, ares,
-  Mednafen, MAME's sms/sg1000, BizHawk or any other SMS/GG emulator, and of any YM2413 emulator
-  (emu2413, Nuked-OPLL, ymfm), is off-limits. That means no source and no diffs. I can't accept a
-  contribution that's derived from one of them.
-- There's no BIOS and there won't be one. Carts boot with the documented post-BIOS state, and a
+  Mednafen, MAME's sms/sg1000, BizHawk or any other SMS/GG emulator is off-limits. So is the source
+  of any YM2413 emulator (emu2413, Nuked-OPLL, ymfm). That means no source and no diffs. I can't
+  accept a contribution that's derived from one of them.
+- There's no BIOS and there won't be one. Carts boot with the documented post-BIOS state. A
   cart that relies on BIOS leftovers gets a COMPAT note.
-- Cartridge images only: `.sms` / `.gg` (`.sg` if SG-1000 lands), also inside a `.zip` in the
-  frontend. The system and region come from the extension, the file name and the header, with a
-  settings override.
+- Cartridge images only: `.sms` / `.gg` (`.sg` if SG-1000 lands). The frontend also reads them
+  inside a `.zip`. The system and region come from the extension, the file name and the header. A
+  setting can override them.
 - The Z80 is shared by copy. Plum (Genesis) and Durian (Neo Geo) copy `cherry-core/src/cpu/z80/`
   as is. Keep it self-contained: `core` only (serde under `savestate`), no `crate::` imports, no
   SMS types, everything behind the `Z80Bus` trait. A fix there is copied into those repositories
@@ -29,13 +34,13 @@ Cherry's Z80. `docs/COMPAT.md` lists every test and title with its result, and
   or special-case a test.
 - Goldens are pinned only after a contact sheet of the PNGs has been reviewed.
 - Carts are never committed. `CHERRY_TESTS_DIR` holds the downloaded test data
-  (`scripts/fetch-tests.*`); `CHERRY_ROMS` points at your own copies of the titles in
-  `docs/COMPAT.md` (`sms/`, `gg/`, sha1s in each `MANIFEST`). Cherry only reads them and never
-  writes next to them. Tests that need them are skipped when the variable isn't set.
+  (`scripts/fetch-tests.*`). `CHERRY_ROMS` points at your own copies of the titles in
+  `docs/COMPAT.md`. They go in `sms/` and `gg/`, with sha1s in each `MANIFEST`. Cherry only reads
+  them and never writes next to them. Tests that need them are skipped when the variable isn't set.
 - Read `docs/branding/README.txt` before touching any UI, README, icon, window title or about
-  screen. Cherry is a 16 x 16 sprite: whole-number scales only, never smoothed; Silkscreen at
-  multiples of 8 px over a game; the mark only where no game is. The names and marks are not
-  MIT-licensed (see `NOTICE`).
+  screen. Cherry is a 16 x 16 sprite, shown at whole-number scales only and never smoothed. Over a
+  game, use Silkscreen at multiples of 8 px. Show the mark only where no game is. The names and
+  marks are not MIT-licensed (see `NOTICE`).
 - Mobile is the long-term target. iOS doesn't allow a JIT, so the interpreter is the engine
   there. Keep the Z80, the VDP and the bus allocation-free and table-driven.
 - Commits are signed. A change that causes a regression doesn't go in.
@@ -138,7 +143,7 @@ cargo run --release -p cherry-frontend -- --headless --frames 60 --dump out.png 
 On Linux and macOS, `sh scripts/fetch-tests.sh tools/tests` and `sh scripts/build-test-roms.sh`
 do what the `.ps1` scripts do. `CHERRY_TESTS_REQUIRED=1` turns the "CHERRY_TESTS_DIR unset"
 skips into failures (CI sets it). Run `.ps1` scripts with `pwsh -File`. Paths with an apostrophe
-(Wonder Boy III) do not survive Git Bash's path conversion: run those through PowerShell. Linux
+(Wonder Boy III) do not survive Git Bash's path conversion. Run those through PowerShell. Linux
 builds need the ALSA and udev headers (`libasound2-dev libudev-dev`).
 
 ## Shared docs
@@ -146,14 +151,17 @@ builds need the ALSA and udev headers (`libasound2-dev libudev-dev`).
 The fruit-basket repository's `docs/` (ECOSYSTEM, LAUNCHER-CONTRACT, RELEASING, DEPS) cover
 re-pins, releases and launcher flags. The frontend uses basket-ui/basket-app/basket-build at tag
 v0.6.0 (never edited from here). CORE-ABI is defined in the fruit-basket-ios repository's
-`docs/CORE-ABI.md`; Fig's v1.3 mapping is in the fig repository's `docs/ffi-v1.3.md`. Any change
+`docs/CORE-ABI.md`. Fig's v1.3 mapping is in the fig repository's `docs/ffi-v1.3.md`. Any change
 to the ABI is a new CORE-ABI revision.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on GitHub-hosted runners on every push and pull request. It
-fetches the test data and builds WLA-DX (both cached between runs), rebuilds Cherry's own test
-ROMs and fails if they differ from the committed `tests/roms/bin`, runs `cargo test --workspace`
-with `CHERRY_TESTS_REQUIRED=1`, builds cherry-ffi for aarch64-apple-ios(-sim) and checks it for
-aarch64-linux-android. `release.yml` runs the tests, then builds the four player packages; only a
-`v*` tag publishes a release, with `hello.sms`, its NOTICE and LICENSE beside the packages.
+`.github/workflows/ci.yml` runs on GitHub-hosted runners on every push and pull request. It:
+
+- fetches the test data and builds WLA-DX, both cached between runs
+- rebuilds Cherry's own test ROMs and fails if they differ from the committed `tests/roms/bin`
+- runs `cargo test --workspace` with `CHERRY_TESTS_REQUIRED=1`
+- builds cherry-ffi for aarch64-apple-ios(-sim) and checks it for aarch64-linux-android
+
+`release.yml` runs the tests, then builds the four player packages. Only a `v*` tag publishes a
+release. It puts `hello.sms`, its NOTICE and LICENSE beside the packages.
